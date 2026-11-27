@@ -17,6 +17,8 @@ Abra [a aplicação local](http://127.0.0.1:3000). A rota `GET /api/health` veri
 
 A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` no `.env.local` ou no `.env`. Use uma conta provisionada no Supabase configurado. O login da aplicação usa a sessão do usuário e a chave pública.
 
+No painel, abra **Currículo base**. Importe PDF textual ou DOCX de até 5 MiB, ou cole o texto diretamente. Revise o conteúdo e confirme para gravar uma revisão. O histórico permite abrir e reativar uma revisão anterior.
+
 ### Testar o login em um ambiente isolado
 
 Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.
@@ -26,7 +28,7 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | `npm run lint` | Regras de código do Next.js e TypeScript |
 | `npm run typecheck` | Tipos da aplicação e das rotas |
 | `npm test` | Testes automatizados com Vitest |
-| `npm run test:auth` | Login, logout e isolamento no Supabase local, com a migração aplicada |
+| `npm run test:auth` | Login, isolamento, histórico e ativação no Supabase local com as migrações aplicadas |
 | `npm run check` | Lint, tipos e testes em sequência |
 | `npm run build` | Build de produção |
 | `npm start` | Serve o build de produção |

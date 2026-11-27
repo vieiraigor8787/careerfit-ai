@@ -27,8 +27,8 @@ flowchart LR
 
 | Operação | Entrada e resultado |
 | --- | --- |
-| `POST /api/base/import` | Arquivo ou texto. Devolve conteúdo editável para confirmar, com estado de extração e aviso quando precisar de colagem. |
-| `POST /api/base/revisions` | Campos conferidos e referência opcional ao arquivo de origem. Cria revisão confirmada e ativa. |
+| `POST /api/base/import` | PDF ou DOCX. Devolve uma prévia de texto para revisão. Se a extração falhar, o editor permite colagem. |
+| Ações de servidor em `/painel/base` | Confirmam os campos revisados ou ativam uma revisão existente com duas RPCs em Postgres. |
 | `POST /api/jobs/extract` | URL suportada. Devolve texto editável ou código de recuperação `manual_required`. |
 | `POST /api/jobs` e `POST /api/jobs/:jobId/snapshots` | Texto conferido, referência opcional e metadados da vaga. Cria vaga com snapshot ou acrescenta outro snapshot à mesma vaga. |
 | `POST /api/jobs/:jobId/proposals` | Snapshot, revisão ativa, idioma e chave de idempotência. Devolve proposta validada ou erro recuperável com ID de rastreio. |

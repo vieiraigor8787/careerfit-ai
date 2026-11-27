@@ -18,9 +18,12 @@
   "dependencies": {
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
+    "@xmldom/xmldom": "0.9.12",
     "next": "16.4.6",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "unpdf": "2.2.3",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "16.4.6",
@@ -29,6 +32,7 @@
     "@types/react-dom": "^19.2.0",
     "eslint": "^10.0.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fflate": "0.8.3",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^4.0.0"

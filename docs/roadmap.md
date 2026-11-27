@@ -1,6 +1,6 @@
 # Roadmap de implementação por entregas
 
-**Estado:** D01 concluída com instalação limpa, lint, tipos, teste e build verificados em Node.js 24. D02 concluída com os resultados e limites da prova na [matriz de compatibilidade](runtime-spike.md). D03 concluída com a migração e o isolamento de contas verificados em Supabase local. Os IDs `D01` a `D15` identificam tarefas. Execute as tarefas autorizadas em sequência, avançando assim que as dependências e o aceite permitirem. Uma sessão pode cobrir várias tarefas e chegar à publicação do piloto. Use dados sintéticos até liberar o piloto.
+**Estado:** D01 concluída com instalação limpa, lint, tipos, teste e build verificados em Node.js 24. D02 concluída com os resultados e limites da prova na [matriz de compatibilidade](runtime-spike.md). D03 concluída com a migração e o isolamento de contas verificados em Supabase local. D04 concluída com testes Vitest e validação HTTP no build de produção local, cobrindo importação, colagem, confirmação, histórico e reativação de revisões. Os IDs `D01` a `D15` identificam tarefas. Execute as tarefas autorizadas em sequência, avançando assim que as dependências e o aceite permitirem. Uma sessão pode cobrir várias tarefas e chegar à publicação do piloto. Use dados sintéticos até liberar o piloto.
 
 ## Primeira publicação
 

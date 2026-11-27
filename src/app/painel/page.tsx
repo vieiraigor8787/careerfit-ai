@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSignedInUser } from "../../server/supabase";
 import { signOut } from "./actions";
@@ -16,6 +17,7 @@ export default async function DashboardPage({
       <p className="brand">CareerFit AI</p>
       <h1>Seu painel</h1>
       {user.email && <p className="description">{user.email}</p>}
+      <Link className="button" href="/painel/base">Currículo base</Link>
       {estado === "saida" && <p role="alert">Não foi possível sair. Tente novamente.</p>}
       <form action={signOut}>
         <button className="button" type="submit">Sair</button>

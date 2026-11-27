@@ -85,6 +85,42 @@ try {
   assert.equal((await first.client.from("resume_base_revisions").insert({ ...revision, revision_number: 2 })).error?.code, "42501");
   assert.equal((await admin.from("resume_base_revisions").insert({ ...revision, user_id: second.user.id, revision_number: 2 })).error?.code, "23503");
 
+  const confirmedContent = {
+    name: "Pessoa de Teste",
+    email: "",
+    summary: "",
+    experience: "Primeira experiência revisada",
+    education: "",
+    skills: "",
+    other: "",
+  };
+  const confirmation = { p_content: confirmedContent, p_expected_revision: saved.id };
+  const [confirmedFirst, confirmedAgain] = await Promise.all([
+    first.client.rpc("confirm_resume_base", confirmation),
+    first.client.rpc("confirm_resume_base", confirmation),
+  ]);
+  const confirmedId = requireSuccess(confirmedFirst);
+  assert.equal(requireSuccess(confirmedAgain), confirmedId);
+  const history = requireSuccess(await first.client.from("resume_base_revisions")
+    .select("id,revision_number,content_json").eq("base_id", base.id).order("revision_number"));
+  assert.deepEqual(history, [
+    { id: saved.id, revision_number: 1, content_json: content },
+    { id: confirmedId, revision_number: 2, content_json: confirmedContent },
+  ]);
+  assert.equal((await first.client.rpc("confirm_resume_base", {
+    ...confirmation, p_content: { ...confirmedContent, experience: "Edição de outra aba" },
+  })).error?.code, "40001");
+  assert.equal((await first.client.rpc("confirm_resume_base", { ...confirmation, p_content: { name: "Inválido" } })).error?.code, "22023");
+  assert.equal(requireSuccess(await second.client.rpc("activate_resume_revision", {
+    p_revision: confirmedId, p_expected_revision: null,
+  })), false);
+  assert.ok((await anonymous.rpc("confirm_resume_base", confirmation)).error);
+  assert.equal(requireSuccess(await first.client.rpc("activate_resume_revision", {
+    p_revision: saved.id, p_expected_revision: confirmedId,
+  })), true);
+  assert.equal(requireSuccess(await first.client.from("resume_bases").select("active_revision_id").single()).active_revision_id, saved.id);
+  assert.equal(requireSuccess(await first.client.from("resume_base_revisions").select("id")).length, 2);
+
   const bucket = "resume-originals";
   const key = `${first.user.id}/fixture.pdf`;
   requireSuccess(await admin.storage.from(bucket).upload(key, Buffer.from("%PDF-1.4\nFixture"), { contentType: "application/pdf" }));
@@ -100,7 +136,7 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: cadastro fechado, contas A e B isoladas, arquivos privados e logout verificados.");
+  console.log("Supabase local: autenticação, isolamento, arquivos privados e confirmação e ativação de revisões verificados.");
 } finally {
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));

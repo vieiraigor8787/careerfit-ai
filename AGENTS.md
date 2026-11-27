@@ -19,5 +19,5 @@ Este arquivo orienta todo o repositório. O MVP está especificado no [PRD](docs
 2. Antes de mudar Auth, RLS, Storage, runtime ou contratos de IA, consultar as fontes oficiais e registrar a versão, a decisão e o resultado da verificação.
 3. Manter regras de domínio em funções testáveis. Isolar Supabase, provedores de IA, extração e renderização atrás de interfaces pequenas. Introduzir dependências quando uma tarefa precisar delas.
 4. Registrar mudanças no banco em migrações versionadas. Testar com usuário anônimo e duas contas em ambiente isolado.
-5. Rodar primeiro o teste da área alterada. Antes de entregar código, rodar lint, tipos, suíte pertinente e build conforme os comandos do repositório. A tarefa D01 define esses comandos.
+5. Rodar primeiro o teste da área alterada. Antes de cada envio ao GitHub, rodar lint, tipos, testes unitários com Vitest, integrações pertinentes e build. Se uma verificação necessária falhar ou estiver bloqueada, resolver antes de enviar.
 6. Informar arquivos, testes executados e critérios ainda abertos. Deploy público, mudanças pagas e uso de currículos reais dependem de autorização específica.

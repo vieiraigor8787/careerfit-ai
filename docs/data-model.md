@@ -18,6 +18,8 @@ IDs UUID e datas UTC. `user_id` é obrigatório em registros privados. Usar refe
 
 Unicidades adicionais em `(base_id, revision_number)`, `(proposal_id, revision_number)` e `(job_id, version_number)`. Referências devem preservar o contexto além do usuário. Por exemplo, a revisão aprovada pertence à própria proposta e o snapshot da proposta pertence à própria vaga. Indexar histórico por `(user_id, job_id, version_number)` e cadências de expiração e recuperação. Ordenar histórico de forma decrescente por número de versão.
 
+Na D04, o conteúdo confirmado guarda nome, e-mail opcional, seções de texto e o texto que a pessoa preferir manter sem classificação. A confirmação usa a identidade verificada e cria e ativa a revisão na mesma transação. O Postgres calcula o SHA-256 da representação JSONB. Reenvio de conteúdo idêntico à revisão ativa reaproveita essa revisão. A ativação muda o ponteiro da base e preserva as revisões existentes. Edições concorrentes que alterariam uma revisão ativa diferente recebem conflito.
+
 ## Aprovação e publicação
 
 1. A requisição carrega o ID e o hash da revisão exibida. Calcular o hash no servidor sobre uma serialização canônica do conteúdo consolidado, idioma, IDs da base e da vaga confirmadas e versão do template. Fixar o schema de serialização e testar sua estabilidade.
