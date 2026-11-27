@@ -1,0 +1,94 @@
+:root {
+  color-scheme: light;
+  background: #f8faf8;
+  color: #172522;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.intro {
+  box-sizing: border-box;
+  width: min(100%, 64rem);
+  margin-inline: auto;
+  padding: clamp(4rem, 18vh, 10rem) clamp(1.5rem, 5vw, 4rem);
+}
+
+.brand {
+  margin: 0 0 2.25rem;
+  color: #245a4d;
+  font-weight: 700;
+}
+
+h1 {
+  max-width: 17ch;
+  margin: 0;
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.description {
+  max-width: 34rem;
+  margin: 1.5rem 0 0;
+  color: #374b45;
+  font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+  line-height: 1.6;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 2.75rem;
+  margin-top: 1.5rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #245a4d;
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #19453a;
+}
+
+.account .brand {
+  display: inline-block;
+}
+
+.account-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 25rem;
+  margin-top: 1.75rem;
+}
+
+.account-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #72837d;
+  border-radius: 0.5rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+.account-form .button {
+  margin-top: 0;
+}
+
+[role="alert"] {
+  color: #922e29;
+}

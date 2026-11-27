@@ -1,0 +1,47 @@
+# Roadmap de implementação por entregas
+
+**Estado:** D01 concluída com instalação limpa, lint, tipos, teste e build verificados em Node.js 24. D02 concluída com os resultados e limites da prova na [matriz de compatibilidade](runtime-spike.md). D03 concluída com a migração e o isolamento de contas verificados em Supabase local. Os IDs `D01` a `D15` identificam tarefas. Execute as tarefas autorizadas em sequência, avançando assim que as dependências e o aceite permitirem. Uma sessão pode cobrir várias tarefas e chegar à publicação do piloto. Use dados sintéticos até liberar o piloto.
+
+## Primeira publicação
+
+Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.
+
+Publicar o piloto hospedado com acesso privado assim que o destino estiver autorizado e passarem os testes essenciais de fluxo, isolamento das contas, direitos de download, fidelidade do conteúdo e histórico. Rodar o teste rápido no host escolhido. Se a primeira versão ficar pronta na mesma sessão, seguir para a publicação assim que cumprir essas condições.
+
+Após publicar, usar o projeto e priorizar os ajustes pelo que acontecer de verdade. Primeiro corrigir bloqueios e erros de fidelidade. Depois melhorar importação, revisão, layout e custo com base no uso, e preparar a demo de portfólio com dados sintéticos.
+
+## Fundação e entrada de dados
+
+| ID | Tarefa para o Codex | Depende de | Aceite verificável |
+| --- | --- | --- | --- |
+| D01 | Inicializar Next.js App Router com TypeScript, gerenciador de pacotes e lockfile. Definir comandos de lint, tipos, testes e build. Criar arquivo de ambiente vazio e instruções locais. | Aprovação do plano | Uma instalação limpa inicia a app, roda verificação de tipos, lint e gera build. O README descreve os comandos. |
+| D02 | Fazer spike em Next.js nativo e vinext. Testar dependências de PDF/DOCX, Supabase e limites de runtime. Avaliar OpenNext se houver incompatibilidade explicável. | D01 | Matriz reúne versões, fixtures, métricas e resultados com decisão provisória. Node.js fica exercitado para fallback. |
+| D03 | Criar migrações e políticas, login SSR e provisionamento privado das duas contas de teste. | D01 | Migrações sobem em banco limpo. Sessões A, B e anônima passam nos testes de isolamento e logout. |
+| D04 | Implementar importação, edição, confirmação e troca da revisão ativa da base. | D02, D03 | PDF textual e DOCX de referência entram no formulário. PDF escaneado oferece colagem. Nova revisão conserva a anterior. Cobre RF02. |
+| D05 | Implementar cadastro de vaga, snapshot e extração limitada a uma fonte pública validada, com colagem. | D02, D03 | Extração válida preenche o editor, falha oferece colagem e o pipeline usa apenas o snapshot confirmado. Testes verificam limites e saída de rede. Cobre RF03. |
+
+## Adaptação e exportação
+
+| ID | Tarefa para o Codex | Depende de | Aceite verificável |
+| --- | --- | --- | --- |
+| D06 | Definir contratos, schemas, adaptador sintético e serviço de propostas com quota e idempotência. | D04, D05 | Fixture passa do requisito ao diff. Credenciais ausentes ficam registradas apenas como configuração não preenchida. Resposta malformada não vira proposta. |
+| D07 | Implementar adaptador real, evidências, validação de fatos protegidos e métricas sem texto. | D06 | Adaptadores passam no mesmo contrato. Fixture de Docker/Kubernetes conserva a lacuna. Executar smoke real com dado sintético quando houver autorização e chave. Cobre RF04 e RF09. |
+| D08 | Implementar tela de revisão, preview consolidado e aprovação transacional. | D06, D07 | Recusa parcial aparece no preview. Aprovação vincula hash e revisão. Tela obsoleta recebe conflito. Clique repetido retorna a mesma versão. Cobre RF05. |
+| D09 | Implementar template, renderizadores, manifestos privados e retry. | D02, D08 | Aprovação gera os dois formatos no runtime de referência. Teste de falha parcial conserva o ponteiro atual e permite retry da mesma versão. Cobre RF06 e RF08. |
+| D10 | Reexecutar a matriz de runtime com a implementação final e medir limites com fixtures. | D02, D09 | Registrar runtime escolhido, dados do teste e custo estimado. Smoke local de sessão, importação, exportação e download passa no destino técnico escolhido. |
+
+## Histórico e piloto
+
+| ID | Tarefa para o Codex | Depende de | Aceite verificável |
+| --- | --- | --- | --- |
+| D11 | Entregar histórico, atalho para versão atual, metadados de origem e retomada de tentativas. | D08, D09 | v1 permanece com os mesmos bytes após v2. Finalização fora de ordem preserva a versão mais recente que está pronta. Cobre RF07. |
+| D12 | Cobrir segurança e falhas com testes de RLS, upload, extração, sessão, storage e limites. Escrever procedimento de exclusão. | D03–D11 | Terceiro sem sessão e conta B ficam sem PDF/DOCX de A. Chaves, conteúdo e links temporários ficam fora dos logs. Cobre RF01. |
+| D13 | Rodar jornada E2E, comparação textual, leitura visual e avaliação de fidelidade com fixtures em dois idiomas. | D11, D12 | Os critérios de [testes](testing.md#critérios-para-liberar-o-piloto) passam ou têm bugs com reprodução registrada. |
+| D14 | Preparar e, quando autorizado, implantar preview privado. Rodar smoke hospedado, revisar orçamento e corrigir falhas críticas. | D10, D13 | Evidência registra login, duas contas isoladas, vaga, aprovação, downloads, uso e latência no destino escolhido. |
+| D15 | Revisar aceite com as duas pessoas, fechar documentação operacional e preparar uma demo de portfólio com dados sintéticos. | D14 | Critérios RF01–RF09 têm evidência. O responsável recebe instruções para operar, recuperar, rotacionar segredos e excluir dados. O piloto usa dados reais após aceite e autorização. |
+
+## Como abrir uma tarefa no Codex
+
+> Execute D01 do roadmap do CareerFit AI. Leia AGENTS.md e os documentos ligados à tarefa. Entregue somente o escopo de D01. Rode as verificações da tarefa e informe o resultado. Use configuração local e valores vazios para credenciais.
+
+Em tarefas seguintes, trocar o ID e incluir a evidência da tarefa anterior. Se uma dependência externa atrasar, avançar com o adaptador de fixtures e o ambiente local. Manter em aberto o aceite que depende de serviço real. Priorizar base confirmada, vaga colada, revisão, exportação e histórico antes de expandir fontes de vagas ou adicionar outro provedor real.

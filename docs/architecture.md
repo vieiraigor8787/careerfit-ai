@@ -1,0 +1,53 @@
+# Arquitetura
+
+## Estrutura
+
+Um monólito modular Next.js com App Router e TypeScript concentra interface e operações de servidor. Supabase mantém contas, estado transacional e arquivos privados. Servidor usa APIs HTTP do Supabase e RPCs Postgres para transações. Uma conta tem uma base lógica, várias revisões e várias vagas.
+
+```mermaid
+flowchart LR
+    User["Pessoa candidata"] --> App["Next.js App Router"]
+    App --> Auth["Supabase Auth"]
+    App --> DB["Postgres com RLS"]
+    App --> Storage["Supabase Storage privado"]
+    App --> Intake["Importação de base e vaga"]
+    App --> Model["Adaptador de IA"]
+    App --> Render["Renderizadores PDF e DOCX"]
+```
+
+| Local sugerido | Responsabilidade |
+| --- | --- |
+| `src/app/` | Telas de login, base, vagas, revisão e histórico. Route Handlers para operações com arquivos e ações do fluxo. |
+| `src/domain/` | Schemas, fatos verificáveis, aplicação de alterações, normalização e hash de conteúdo. |
+| `src/server/` | Serviços de autenticação, adaptação e publicação. Adaptadores de banco, arquivo, provedor e renderização. |
+| `supabase/migrations/` | Tabelas, funções transacionais, grants, RLS e políticas de Storage. |
+| `tests/` | Fixtures sintéticas, testes de contrato, banco e ponta a ponta. |
+
+## Interfaces previstas
+
+| Operação | Entrada e resultado |
+| --- | --- |
+| `POST /api/base/import` | Arquivo ou texto. Devolve conteúdo editável para confirmar, com estado de extração e aviso quando precisar de colagem. |
+| `POST /api/base/revisions` | Campos conferidos e referência opcional ao arquivo de origem. Cria revisão confirmada e ativa. |
+| `POST /api/jobs/extract` | URL suportada. Devolve texto editável ou código de recuperação `manual_required`. |
+| `POST /api/jobs` e `POST /api/jobs/:jobId/snapshots` | Texto conferido, referência opcional e metadados da vaga. Cria vaga com snapshot ou acrescenta outro snapshot à mesma vaga. |
+| `POST /api/jobs/:jobId/proposals` | Snapshot, revisão ativa, idioma e chave de idempotência. Devolve proposta validada ou erro recuperável com ID de rastreio. |
+| `POST /api/proposals/:proposalId/review` | Revisão de origem e IDs aceitos. Devolve revisão imutável com diff, preview e hash. |
+| `POST /api/proposals/:proposalId/approve` | ID da revisão exibida, hash e chave de idempotência. Registra aprovação e cria a versão em `pending`. |
+| `POST /api/versions/:versionId/render` | Executa uma tentativa com prazo explícito. Devolve o status. Pode ser repetido em caso de interrupção. |
+| `GET /api/versions/:versionId` e `GET /api/versions/:versionId/download/:format` | Status ou download autorizado de um artefato publicado. |
+
+Cada rota privada verifica sessão e dono. Entradas inválidas retornam `400` ou `413`, ausência de sessão retorna `401`, item ausente ou alheio retorna `404`, revisão obsoleta retorna `409`, e cotas retornam `429`. Render em andamento retorna `202`. Erros externos recebem mensagens próprias sem payload de terceiros. Definir os schemas e status exatos nas tarefas que implementam cada contrato.
+
+## Fluxo de renderização
+
+1. Aprovação cria a versão de forma transacional. A interface dispara a próxima requisição de renderização e consulta o status. Tentativa interrompida pode ser retomada da tela de histórico.
+2. DTO do documento leva conteúdo aprovado, idioma e versão do template. Gerar HTML interno com CSS de impressão e valores escapados para o PDF. Gerar DOCX com estilos e parágrafos do mesmo DTO usando `docx`.
+3. Para PDF em Workers, testar Browser Run com `html` autocontido. Para execução Node.js, testar Chromium headless via Playwright com entrada HTML interna. Fixar fontes localmente ou embuti-las quando permitido pela licença. Renderização precisa funcionar com rede externa bloqueada. [Browser Run PDF](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/) · [Playwright PDF](https://playwright.dev/docs/api/class-page#page-pdf) · [docx Packer](https://docx.js.org/api/classes/index.Packer.html)
+4. Publicar os dois arquivos juntos no nível da aplicação. O manifesto no Postgres controla a disponibilidade. A interface permite baixar cada extensão com o mesmo nome lógico por vaga, por exemplo `curriculo-nome-empresa.pdf` e `curriculo-nome-empresa.docx`.
+
+Começar com uma tentativa de render por requisição e prazo inferior ao do host. O banco persiste o progresso e controla concorrência. A fila fica para quando o teste medir uma necessidade real de processamento assíncrono. Veja [estados e protocolo](data-model.md#aprovação-e-publicação).
+
+## Runtime
+
+Desenvolvimento e fallback executam Next.js nativo. A release em Workers depende do resultado do [spike](deployment-costs.md#prova-de-compatibilidade). Manter módulos específicos do host isolados para evitar incluir Chromium, código nativo ou APIs indisponíveis no bundle do Worker.

@@ -1,0 +1,56 @@
+# CareerFit AI
+
+CareerFit AI adapta um currículo verificado a uma vaga. A pessoa revisa cada sugestão, aprova o conteúdo final e baixa PDF e Word. O histórico guarda a descrição da vaga, a base usada e os arquivos de cada versão.
+
+Este repositório reúne a aplicação e a especificação do MVP.
+
+## Rodar localmente
+
+Use Node.js 24 LTS e npm. Se usa `nvm`, rode `nvm install` e `nvm use` na raiz do projeto.
+
+```sh
+npm ci
+npm run dev
+```
+
+Abra [a aplicação local](http://127.0.0.1:3000). A rota `GET /api/health` verifica se o servidor Next.js responde.
+
+A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` no `.env.local` ou no `.env`. Use uma conta provisionada no Supabase configurado. O login da aplicação usa a sessão do usuário e a chave pública.
+
+### Testar o login em um ambiente isolado
+
+Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.
+
+| Comando | O que verifica |
+| --- | --- |
+| `npm run lint` | Regras de código do Next.js e TypeScript |
+| `npm run typecheck` | Tipos da aplicação e das rotas |
+| `npm test` | Testes automatizados com Vitest |
+| `npm run test:auth` | Login, logout e isolamento no Supabase local, com a migração aplicada |
+| `npm run check` | Lint, tipos e testes em sequência |
+| `npm run build` | Build de produção |
+| `npm start` | Serve o build de produção |
+
+## Documentação
+
+| Documento | O que resolve |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Instruções para trabalhar com o Codex |
+| [PRD](docs/prd.md) | Escopo, fluxo, requisitos e critérios de aceite |
+| [Arquitetura](docs/architecture.md) | Stack, fronteiras, rotas e estratégia de exportação |
+| [Modelo de dados](docs/data-model.md) | Entidades, integridade, estados e recuperação de falhas |
+| [Pipeline de IA](docs/ai-pipeline.md) | Contrato de provedor, evidências, revisão e limites |
+| [Segurança](docs/security.md) | Acesso, isolamento, entrada de URLs e privacidade |
+| [Testes](docs/testing.md) | Fixtures, casos críticos, CI e critérios de lançamento |
+| [Deploy e custos](docs/deployment-costs.md) | Verificação oficial, decisão de runtime e orçamento |
+| [Roadmap por entregas](docs/roadmap.md) | Tarefas para o Codex, dependências e condições para publicar |
+
+## Decisões do MVP
+
+- Next.js fullstack com TypeScript e Supabase para Postgres, Auth e Storage.
+- Workflow com IA intercambiável, validação no servidor e aprovação explícita. Cada proposta parte de uma base confirmada.
+- Template próprio de uma coluna, PDF com texto selecionável e DOCX editável, ambos derivados da mesma versão.
+- Duas contas isoladas por usuário. Uma vaga tem histórico e um atalho para a versão pronta mais recente.
+- Cloudflare Workers passa por prova de compatibilidade e custo. Next.js em Node.js é a rota de contingência.
+
+Confira as próximas tarefas no [roadmap](docs/roadmap.md#fundação-e-entrada-de-dados). Para revisar o escopo do produto, comece pelo [PRD](docs/prd.md).
