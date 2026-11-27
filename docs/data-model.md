@@ -8,8 +8,9 @@ IDs UUID e datas UTC. `user_id` é obrigatório em registros privados. Usar refe
 | --- | --- |
 | `resume_bases` | `id`, `user_id` único, `active_revision_id`, `created_at`. A revisão ativa pertence a essa base. |
 | `resume_base_revisions` | `base_id`, `revision_number`, `source_object_key` opcional, `schema_version`, `content_json`, `content_hash`, `confirmed_at`. Conteúdo contém fatos com IDs estáveis no snapshot, contatos, datas, experiência, formação, projetos e habilidades. Imutável após confirmação. |
-| `jobs` | `id`, `user_id`, `title`, `company`, `active_snapshot_id`, `current_version_id`, `last_version_number`. Os dois ponteiros pertencem à vaga. |
-| `job_snapshots` | `job_id`, `source_kind` (`url` ou `manual`), `source_url` opcional sem parâmetros sensíveis, `description_text`, `content_hash`, `created_at`. Imutável após confirmação. |
+| `jobs` | `id`, `user_id`, `title`, `company`, `active_snapshot_id`, `updated_at`. Os campos `current_version_id` e `last_version_number` entram com a aprovação e exportação. |
+| `job_snapshots` | `job_id`, `user_id`, `snapshot_number`, `title`, `company`, `source_kind` (`url` ou `manual`), `source_url` canônica opcional, `description_text`, `content_hash`, `created_at`. Imutável após confirmação. |
+| `job_import_attempts` | Uma janela de 60 segundos por conta, com até seis leituras de URL. Guarda apenas início da janela e contador. |
 | `adaptation_proposals` | `job_id`, `job_snapshot_id`, `base_revision_id`, `input_hash`, `provider`, `model`, `prompt_version`, `schema_version`, `output_json`, `status`, `created_at`. Grava apenas saída validada e metadados necessários. |
 | `proposal_reviews` | `proposal_id`, `revision_number`, IDs aceitos, snapshot consolidado, `review_hash`, `template_version`, `created_at`. Revisões são append-only. Locks na proposta coordenam revisão e aprovação. |
 | `resume_versions` | `job_id`, `version_number`, `proposal_id` único, `review_id` único, `approved_hash`, `approved_by`, `approved_at`, `render_status`, `attempt_id`, `lease_expires_at`, `ready_at`, `failure_code`. Identidade, aprovação e conteúdo referenciado são imutáveis. |

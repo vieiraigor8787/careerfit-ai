@@ -18,6 +18,7 @@ export default async function DashboardPage({
       <h1>Seu painel</h1>
       {user.email && <p className="description">{user.email}</p>}
       <Link className="button" href="/painel/base">Currículo base</Link>
+      <Link className="button" href="/painel/vagas">Vagas</Link>
       {estado === "saida" && <p role="alert">Não foi possível sair. Tente novamente.</p>}
       <form action={signOut}>
         <button className="button" type="submit">Sair</button>

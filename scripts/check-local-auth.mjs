@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
@@ -121,6 +121,39 @@ try {
   assert.equal(requireSuccess(await first.client.from("resume_bases").select("active_revision_id").single()).active_revision_id, saved.id);
   assert.equal(requireSuccess(await first.client.from("resume_base_revisions").select("id")).length, 2);
 
+  const job = {
+    p_job_id: randomUUID(), p_expected_snapshot: null,
+    p_title: "Vaga fictícia", p_company: "", p_description: "Descrição confirmada inicial",
+    p_source_kind: "manual", p_source_url: null,
+  };
+  const [firstSave, repeatedSave] = await Promise.all([
+    first.client.rpc("confirm_job_snapshot", job), first.client.rpc("confirm_job_snapshot", job),
+  ]);
+  const snapshot = requireSuccess(firstSave);
+  assert.equal(requireSuccess(repeatedSave), snapshot);
+  const revised = { ...job, p_expected_snapshot: snapshot, p_description: "Descrição atualizada" };
+  const nextSnapshot = requireSuccess(await first.client.rpc("confirm_job_snapshot", revised));
+  assert.notEqual(nextSnapshot, snapshot);
+  assert.equal((await first.client.rpc("confirm_job_snapshot", { ...revised, p_description: "Aba obsoleta" })).error?.code, "40001");
+  assert.deepEqual(requireSuccess(await first.client.from("job_snapshots").select("snapshot_number,description_text")
+    .eq("job_id", job.p_job_id).order("snapshot_number")), [
+    { snapshot_number: 1, description_text: job.p_description }, { snapshot_number: 2, description_text: revised.p_description },
+  ]);
+  assert.equal(requireSuccess(await first.client.from("jobs").select("active_snapshot_id").eq("id", job.p_job_id).single()).active_snapshot_id, nextSnapshot);
+  assert.equal((await first.client.rpc("confirm_job_snapshot", {
+    ...revised, p_source_kind: "url", p_source_url: "https://example.com/vaga/1234",
+  })).error?.code, "22023");
+  assert.equal((await first.client.from("job_snapshots").update({ description_text: "Alteração direta" }).eq("id", snapshot)).error?.code, "42501");
+  assert.deepEqual(requireSuccess(await second.client.from("jobs").select("id").eq("id", job.p_job_id)), []);
+  assert.deepEqual(requireSuccess(await second.client.from("job_snapshots").select("id").eq("id", snapshot)), []);
+  assert.equal((await second.client.rpc("confirm_job_snapshot", revised)).error?.code, "42501");
+  assert.ok((await anonymous.rpc("confirm_job_snapshot", job)).error);
+
+  const attempts = await Promise.all(Array.from({ length: 7 }, () => first.client.rpc("consume_job_import_attempt")));
+  assert.equal(attempts.map(requireSuccess).filter(Boolean).length, 6);
+  assert.equal(requireSuccess(await second.client.rpc("consume_job_import_attempt")), true);
+  assert.ok((await anonymous.rpc("consume_job_import_attempt")).error);
+
   const bucket = "resume-originals";
   const key = `${first.user.id}/fixture.pdf`;
   requireSuccess(await admin.storage.from(bucket).upload(key, Buffer.from("%PDF-1.4\nFixture"), { contentType: "application/pdf" }));
@@ -136,7 +169,7 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: autenticação, isolamento, arquivos privados e confirmação e ativação de revisões verificados.");
+  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões de currículo, vagas e cotas verificados.");
 } finally {
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));

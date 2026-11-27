@@ -19,6 +19,8 @@ A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_
 
 No painel, abra **Currículo base**. Importe PDF textual ou DOCX de até 5 MiB, ou cole o texto diretamente. Revise o conteúdo e confirme para gravar uma revisão. O histórico permite abrir e reativar uma revisão anterior.
 
+Em **Vagas**, cole a descrição ou leia um link do portal da cvortex na Sólides. Revise e confirme o texto para guardar uma versão. O histórico conserva as versões anteriores. A colagem funciona com a leitura de links desabilitada. Para habilitar a leitura em um ambiente Node.js com a saída de rede verificada, defina `JOB_URL_IMPORT_ENABLED=true`.
+
 ### Testar o login em um ambiente isolado
 
 Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.

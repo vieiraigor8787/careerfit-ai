@@ -1,0 +1,74 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { canonicalJobUrl } from "../../../domain/job";
+import { isRevisionId } from "../../../domain/resume";
+import { getSessionClient } from "../../../server/supabase";
+import { JobEditor } from "./editor";
+
+export default async function JobsPage({ searchParams }: {
+  searchParams: Promise<{ vaga?: string; versao?: string; estado?: string }>;
+}) {
+  const supabase = await getSessionClient();
+  if (!supabase) redirect("/login");
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user || data.user.is_anonymous) redirect("/login");
+
+  const { vaga, versao, estado } = await searchParams;
+  const jobs = await supabase.from("jobs").select("id, title, company, active_snapshot_id").order("updated_at", { ascending: false });
+  const job = jobs.data?.find(item => item.id === vaga);
+  const revisions = job ? await supabase.from("job_snapshots").select("id, snapshot_number").eq("job_id", job.id)
+    .order("snapshot_number", { ascending: false }) : null;
+  const selected = isRevisionId(versao) ? versao : job?.active_snapshot_id;
+  const revision = job && selected ? await supabase.from("job_snapshots")
+    .select("title, company, description_text, source_kind, source_url, snapshot_number")
+    .eq("job_id", job.id).eq("id", selected).maybeSingle() : null;
+  const saved = revision?.data;
+  const source = canonicalJobUrl(saved?.source_url) ?? "";
+  const past = job && selected !== job.active_snapshot_id;
+
+  return (
+    <main className="intro account resume-page">
+      <Link className="brand" href="/painel">Seu painel</Link>
+      <h1>Vagas</h1>
+      {estado === "confirmada" && saved && <p role="status">Descrição confirmada.</p>}
+      {jobs.error || revisions?.error || revision?.error ? (
+        <p role="alert">Não foi possível carregar as vagas. Verifique a configuração do banco e tente novamente.</p>
+      ) : (
+        <>
+          {Boolean(jobs.data?.length) && (
+            <section className="resume-section">
+              <h2>Suas vagas</h2>
+              <ul>{jobs.data?.map(item => <li key={item.id}>
+                <Link href={`/painel/vagas?vaga=${item.id}`}>{item.title}</Link>{item.company && ` · ${item.company}`}
+              </li>)}</ul>
+              {vaga && <Link href="/painel/vagas">Cadastrar outra vaga</Link>}
+            </section>
+          )}
+          {job && Boolean(revisions?.data?.length) && (
+            <section className="resume-section">
+              <h2>Versões confirmadas</h2>
+              <ul>{revisions?.data?.map(item => <li key={item.id}>
+                <Link href={`/painel/vagas?vaga=${job.id}${item.id === job.active_snapshot_id ? "" : `&versao=${item.id}`}`}>
+                  Versão {item.snapshot_number}
+                </Link>{item.id === job.active_snapshot_id && " · ativa"}
+              </li>)}</ul>
+            </section>
+          )}
+          {(vaga && (!job || !saved)) ? <p role="alert">Vaga ou versão indisponível.</p> : past && saved ? (
+            <section className="resume-section">
+              <h2>{saved.title}</h2>
+              {saved.company && <p>{saved.company}</p>}
+              {source && <p><a href={source} rel="noreferrer">Anúncio original</a></p>}
+              <div className="resume-history">{saved.description_text}</div>
+            </section>
+          ) : (
+            <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
+              initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
+              initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
+          )}
+        </>
+      )}
+    </main>
+  );
+}
