@@ -12,6 +12,8 @@ D08 concluída com Vitest, integração no Supabase local, teste HTTP e aceite p
 
 D09 concluída com geração e download de PDF e Word no template ATS. O Playwright confirmou a geração após a aprovação. A extração de texto dos dois formatos preservou o preview em currículos de uma ou várias páginas. A integração no Supabase local confirmou que uma falha parcial mantém a versão atual e permite nova tentativa na mesma versão aprovada.
 
+D10 concluiu a validação local de runtime. Next.js com Node.js 24 em Linux, a 0,5 CPU e 512 MB, passou da sessão à importação de arquivos e ao download de PDF e DOCX. A conclusão e os custos estão na [validação de runtime](runtime-validation.md). A D11 entrega o histórico por vaga. O preview hospedado fica para D14.
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

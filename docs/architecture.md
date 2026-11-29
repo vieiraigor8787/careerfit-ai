@@ -43,11 +43,11 @@ Cada rota privada verifica sessão e dono. Entradas inválidas retornam `400` ou
 
 1. Aprovação cria a versão de forma transacional. A interface dispara a próxima requisição de renderização e consulta o status. Tentativa interrompida pode ser retomada da tela de histórico.
 2. A D09 deriva o documento do conteúdo aprovado, idioma e versão `ats-standard-v1`. PDF e Word compartilham o nome, o contato, os títulos e a ordem dos parágrafos. O template usa A4 de uma coluna, com texto selecionável no PDF e parágrafos e títulos editáveis no Word.
-3. Em Node.js 24, Playwright 1.65.1 imprime HTML escapado e autocontido em Chromium headless, com JavaScript e rede bloqueados. `docx` 9.16.1 gera o Word com estilos semânticos. Ambos usam Arial com alternativas de sistema no PDF. A D10 verifica disponibilidade das fontes e testa o Browser Run como candidato em Workers. [Browser Run PDF](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/) · [Playwright PDF](https://playwright.dev/docs/api/class-page#page-pdf) · [API do docx](https://docx.js.org/)
+3. Em Node.js 24, Playwright 1.65.1 imprime HTML escapado e autocontido em Chromium headless, com JavaScript e rede bloqueados. `docx` 9.16.1 gera o Word com estilos semânticos. O Word declara Arial. A validação da D10 confirmou a fonte alternativa Liberation Sans embutida no PDF em Linux. [Validação D10](runtime-validation.md) · [Playwright PDF](https://playwright.dev/docs/api/class-page#page-pdf) · [API do docx](https://docx.js.org/)
 4. Publicar os dois arquivos juntos no nível da aplicação. O manifesto no Postgres controla a disponibilidade. A interface permite baixar cada extensão com o mesmo nome lógico por vaga, por exemplo `curriculo-nome-empresa.pdf` e `curriculo-nome-empresa.docx`.
 
 Começar com uma tentativa de render por requisição e prazo inferior ao do host. O banco persiste o progresso e controla concorrência. A fila fica para quando o teste medir uma necessidade real de processamento assíncrono. Veja [estados e protocolo](data-model.md#aprovação-e-publicação).
 
 ## Runtime
 
-Desenvolvimento e fallback executam Next.js nativo. A release em Workers depende do resultado do [spike](deployment-costs.md#prova-de-compatibilidade). Manter módulos específicos do host isolados para evitar incluir Chromium, código nativo ou APIs indisponíveis no bundle do Worker.
+Desenvolvimento e piloto executam Next.js nativo em Node.js 24. A D10 selecionou esse runtime após testar a jornada em Linux com 0,5 CPU e 512 MB. Manter isolados o parser numa thread de extração e o renderizador Chromium para facilitar futura adaptação de runtime. [Validação D10](runtime-validation.md)

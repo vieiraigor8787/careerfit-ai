@@ -59,6 +59,7 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | [Segurança](docs/security.md) | Acesso, isolamento, entrada de URLs e privacidade |
 | [Testes](docs/testing.md) | Fixtures, casos críticos, CI e critérios de lançamento |
 | [Deploy e custos](docs/deployment-costs.md) | Verificação oficial, decisão de runtime e orçamento |
+| [Validação de runtime](docs/runtime-validation.md) | Testes do app em Linux e Cloudflare Workers, com decisão para o piloto |
 | [Roadmap por entregas](docs/roadmap.md) | Tarefas para o Codex, dependências e condições para publicar |
 
 ## Decisões do MVP
@@ -67,6 +68,6 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 - Workflow com IA intercambiável, validação no servidor e aprovação explícita. Cada proposta parte de uma base confirmada.
 - Template próprio de uma coluna, PDF com texto selecionável e DOCX editável, ambos derivados da mesma versão.
 - Duas contas isoladas por usuário. Uma vaga tem histórico e um atalho para a versão pronta mais recente.
-- Cloudflare Workers passa por prova de compatibilidade e custo. Next.js em Node.js é a rota de contingência.
+- O piloto usa Next.js em Node.js 24, validado em Linux com 0,5 CPU e 512 MB. A [D10](docs/runtime-validation.md) registra os limites da versão atual em Workers.
 
 Confira as próximas tarefas no [roadmap](docs/roadmap.md#fundação-e-entrada-de-dados). Para revisar o escopo do produto, comece pelo [PRD](docs/prd.md).

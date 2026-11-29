@@ -1,5 +1,7 @@
 # D02 | Prova local de compatibilidade
 
+Veja a [validação D10](runtime-validation.md) para o resultado com o app completo e a escolha do runtime para o piloto.
+
 Executada em 27 de novembro de 2026, em cópias isoladas do app da D01. A prova usa duas identidades fictícias, um serviço HTTP local que simula as respostas de Auth e Storage, uma vaga HTML sintética e documentos com texto em português. O projeto Supabase hospedado, os créditos do OpenRouter e o ambiente Cloudflare de produção ficaram fora desta rodada.
 
 ## Decisão provisória
