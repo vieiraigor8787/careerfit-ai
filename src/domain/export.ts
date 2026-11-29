@@ -9,6 +9,12 @@ export function isResumeFormat(value: string): value is ResumeFormat {
 
 export const resumeVersionBucket = "resume-versions";
 
+export function resumeHistoryCursor(value: unknown): number | null {
+  if (typeof value !== "string" || !/^[1-9]\d{0,9}$/.test(value)) return null;
+  const number = Number(value);
+  return number <= 2147483647 ? number : null;
+}
+
 export function resumeDocument(content: ResumeContent, template: string, language: string) {
   if (template !== reviewTemplateVersion || (language !== "pt-BR" && language !== "en")) return null;
   const sections = (Object.keys(proposalSections) as (keyof typeof proposalSections)[])

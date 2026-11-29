@@ -178,3 +178,28 @@ h1 {
   padding-inline-start: 0.75rem;
   border-inline-start: 2px solid currentColor;
 }
+
+.resume-versions {
+  padding: 0;
+  list-style: none;
+}
+
+.resume-versions li {
+  padding-block: 1rem;
+  border-top: 1px solid #c9c5bd;
+}
+
+.resume-versions h3,
+.resume-versions p {
+  margin: 0;
+}
+
+.resume-versions p {
+  margin-top: 0.5rem;
+}
+
+.version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}

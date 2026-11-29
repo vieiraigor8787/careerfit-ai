@@ -1,23 +1,28 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { resumeHistoryCursor } from "../../../domain/export";
 import { canonicalJobUrl } from "../../../domain/job";
 import { isRevisionId } from "../../../domain/resume";
+import { loadResumeHistory } from "../../../server/exports/history";
 import { getSessionClient } from "../../../server/supabase";
 import { JobEditor } from "./editor";
 import { ProposalPanel } from "./proposal";
+import { ResumeVersionHistory } from "./resume-version-history";
 
 export default async function JobsPage({ searchParams }: {
-  searchParams: Promise<{ vaga?: string; versao?: string; estado?: string }>;
+  searchParams: Promise<{ vaga?: string; versao?: string; estado?: string; antes?: string }>;
 }) {
   const supabase = await getSessionClient();
   if (!supabase) redirect("/login");
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous) redirect("/login");
 
-  const { vaga, versao, estado } = await searchParams;
+  const { vaga, versao, estado, antes } = await searchParams;
   const jobs = await supabase.from("jobs").select("id, title, company, active_snapshot_id, current_version_id").order("updated_at", { ascending: false });
   const job = jobs.data?.find(item => item.id === vaga);
+  const before = resumeHistoryCursor(antes);
+  const history = job ? loadResumeHistory(supabase, job.id, before) : null;
   const revisions = job ? await supabase.from("job_snapshots").select("id, snapshot_number").eq("job_id", job.id)
     .order("snapshot_number", { ascending: false }) : null;
   const selected = isRevisionId(versao) ? versao : job?.active_snapshot_id;
@@ -31,6 +36,7 @@ export default async function JobsPage({ searchParams }: {
   const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id")
     .eq("job_id", job.id).eq("job_snapshot_id", selected).eq("base_revision_id", base.data.active_revision_id)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
+  const versions = await history;
 
   return (
     <main className="intro account resume-page">
@@ -52,7 +58,7 @@ export default async function JobsPage({ searchParams }: {
           )}
           {job && Boolean(revisions?.data?.length) && (
             <section className="resume-section">
-              <h2>Versões confirmadas</h2>
+              <h2>Versões da descrição da vaga</h2>
               <ul>{revisions?.data?.map(item => <li key={item.id}>
                 <Link href={`/painel/vagas?vaga=${job.id}${item.id === job.active_snapshot_id ? "" : `&versao=${item.id}`}`}>
                   Versão {item.snapshot_number}
@@ -60,6 +66,8 @@ export default async function JobsPage({ searchParams }: {
               </li>)}</ul>
             </section>
           )}
+          {job && saved && versions && <ResumeVersionHistory history={versions} jobId={job.id}
+            snapshotId={past ? selected : undefined} currentId={job.current_version_id} before={before} />}
           {(vaga && (!job || !saved)) ? <p role="alert">Vaga ou versão indisponível.</p> : past && saved ? (
             <section className="resume-section">
               <h2>{saved.title}</h2>
@@ -69,10 +77,6 @@ export default async function JobsPage({ searchParams }: {
             </section>
           ) : (
             <>
-              {job?.current_version_id && <p>
-                <Link href={`/api/versions/${job.current_version_id}/download/pdf`} prefetch={false}>PDF da versão atual</Link>
-                {" · "}<Link href={`/api/versions/${job.current_version_id}/download/docx`} prefetch={false}>Word da versão atual</Link>
-              </p>}
               {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>Abrir última proposta salva</Link></p>}
               {job && selected && (base?.data?.active_revision_id ? (
                 <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}

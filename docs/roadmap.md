@@ -14,6 +14,8 @@ D09 concluída com geração e download de PDF e Word no template ATS. O Playwri
 
 D10 concluiu a validação local de runtime. Next.js com Node.js 24 em Linux, a 0,5 CPU e 512 MB, passou da sessão à importação de arquivos e ao download de PDF e DOCX. A conclusão e os custos estão na [validação de runtime](runtime-validation.md). A D11 entrega o histórico por vaga. O preview hospedado fica para D14.
 
+D11 entregou o histórico por vaga com metadados de origem, atalhos da versão atual, downloads anteriores e acesso à retomada. Os testes locais verificaram os bytes e hashes de PDF e DOCX da v1 após a publicação da v2. A falha da v3 manteve a v2 atual. Na integração, concluir a v3 depois da v4 manteve a v4 atual. A D12 cobre segurança e falhas do fluxo completo.
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

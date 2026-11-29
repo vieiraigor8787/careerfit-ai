@@ -31,6 +31,7 @@ flowchart LR
 | Ações de servidor em `/painel/base` | Confirmam os campos revisados ou ativam uma revisão existente com duas RPCs em Postgres. |
 | `POST /api/jobs/import` | Lê uma URL pública suportada e devolve uma prévia editável. Em caso de falha, a pessoa pode colar a descrição. |
 | Ação de servidor em `/painel/vagas` | Cria a vaga e o primeiro snapshot ou acrescenta uma versão mediante confirmação. |
+| `GET /painel/vagas?vaga=…` | Mostra o histórico das versões aprovadas, a descrição e a revisão de base de origem e os atalhos da versão atual. A navegação pagina pelo número da versão. |
 | `POST /api/jobs/:jobId/proposals` | IDs do snapshot e da revisão, idioma e chave de idempotência. Consulta os textos confirmados e retorna a proposta validada, a reserva em andamento ou um status recuperável. |
 | `POST /api/proposals/:proposalId/review` | IDs aceitos e ID da última revisão vista, ou `null` para a primeira. O servidor reaplica apenas as mudanças selecionadas e devolve revisão imutável com preview e hash. |
 | `POST /api/proposals/:proposalId/approve` | ID da revisão exibida, hash e chave de idempotência. A sessão identifica quem aprovou e a transação reserva o número da versão em `pending`. |
@@ -47,6 +48,8 @@ Cada rota privada verifica sessão e dono. Entradas inválidas retornam `400` ou
 4. Publicar os dois arquivos juntos no nível da aplicação. O manifesto no Postgres controla a disponibilidade. A interface permite baixar cada extensão com o mesmo nome lógico por vaga, por exemplo `curriculo-nome-empresa.pdf` e `curriculo-nome-empresa.docx`.
 
 Começar com uma tentativa de render por requisição e prazo inferior ao do host. O banco persiste o progresso e controla concorrência. A fila fica para quando o teste medir uma necessidade real de processamento assíncrono. Veja [estados e protocolo](data-model.md#aprovação-e-publicação).
+
+O histórico consulta os vínculos de origem com a sessão verificada e as mesmas políticas RLS da proposta e da aprovação. Os atalhos da versão atual usam `jobs.current_version_id`. Os downloads de qualquer versão pronta passam pela mesma rota privada. Versões pendentes, em andamento ou com falha levam à área de geração da revisão aprovada. [Consultas com relacionamentos no Supabase](https://supabase.com/docs/guides/database/joins-and-nesting)
 
 ## Runtime
 

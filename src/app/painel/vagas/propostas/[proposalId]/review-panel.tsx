@@ -109,7 +109,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
             </section>
           ))}
         </div>
-        {version ? <>
+        {version ? <div id="geracao">
           <p role="status">Versão {version.number} aprovada. {rendering ? "Gerando os arquivos…" :
             version.status === "ready" ? "PDF e Word prontos para download." :
               version.status === "rendering" ? "Geração em andamento." :
@@ -121,7 +121,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
             {version.status === "rendering" ? "Verificar geração" : version.status === "failed" ? "Tentar novamente" : "Gerar PDF e Word"}
           </button>}
           {renderError && <p role="alert">{renderError}</p>}
-        </> : !stale && (
+        </div> : !stale && (
           <button className="button" type="button" disabled={!clean || Boolean(busy)} onClick={() => void mutate("approve")}>
             {busy === "approve" ? "Aprovando…" : "Aprovar esta revisão"}
           </button>

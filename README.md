@@ -27,6 +27,8 @@ Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUT
 
 Em **Revisar proposta**, marque as sugestões que quer aceitar e salve para conferir o preview. A aprovação congela o conteúdo exibido, reserva o número da versão e inicia a geração. Quando os dois arquivos estiverem prontos, **Baixar PDF** e **Baixar Word** aparecem na revisão. Se a geração falhar, **Tentar novamente** usa a mesma versão.
 
+Em **Vagas**, selecione uma vaga e abra o **Histórico de currículos**. Cada versão mostra a data de aprovação, a revisão e as versões da base e da descrição que deram origem ao documento. Baixe a versão atual pelos atalhos ou consulte a revisão e os arquivos de uma versão anterior. **Retomar geração** leva ao preview aprovado para tentar novamente.
+
 Para gerar PDFs em Node.js local, instale o Chromium headless que acompanha a versão do Playwright no projeto.
 
 ```sh

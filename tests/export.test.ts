@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isResumeFormat, resumeDocument } from "../src/domain/export";
+import { isResumeFormat, resumeDocument, resumeHistoryCursor } from "../src/domain/export";
 import { blankResume } from "../src/domain/resume";
 import { resumeHtml, renderDocx } from "../src/server/exports/renderers";
 import { extractDocument } from "../src/server/resume/extract-document.mjs";
@@ -38,5 +38,15 @@ describe("exportação ATS", () => {
       base.name, base.email, "Experiência", "2023–2025", "Criação de aplicações", "Competências", base.skills,
       "Texto do currículo", base.other,
     ].join(" "));
+  });
+});
+
+describe("paginação do histórico", () => {
+  it("aceita números de versão e ignora filtros fora do intervalo da coluna do banco", () => {
+    expect(resumeHistoryCursor("1")).toBe(1);
+    expect(resumeHistoryCursor("2147483647")).toBe(2147483647);
+    for (const value of [undefined, ["1", "2"], "", "0", "-1", "3.1", "3e1", "2147483648"]) {
+      expect(resumeHistoryCursor(value)).toBeNull();
+    }
   });
 });
