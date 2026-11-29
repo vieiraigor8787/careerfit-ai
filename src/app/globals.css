@@ -179,6 +179,15 @@ h1 {
   border-inline-start: 2px solid currentColor;
 }
 
+.review-choices dt {
+  margin-top: 0.75rem;
+  font-weight: 700;
+}
+
+.review-choices dd {
+  margin: 0.25rem 0 0;
+}
+
 .resume-versions {
   padding: 0;
   list-style: none;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseProposalRequest, prepareProposalInput, presentProposal, validateProposal } from "../src/domain/proposal";
 import { blankResume } from "../src/domain/resume";
+import { consolidateReview } from "../src/domain/review";
 import { configuredProvider } from "../src/server/proposals/config";
 import { syntheticProvider } from "../src/server/proposals/provider";
 import { runProvider } from "../src/server/proposals/service";
@@ -28,7 +29,7 @@ describe("proposta de adaptação", () => {
     ]);
   });
 
-  it("vai de requisito a evidência e mudança de posição, preservando a lacuna", async () => {
+  it("vai de requisito a evidência e propõe redação, preservando a lacuna", async () => {
     const result = await runProvider(input, syntheticProvider);
     expect(result.failure).toBeNull();
     if (!result.output) throw new Error("A fixture deveria gerar uma proposta.");
@@ -38,8 +39,37 @@ describe("proposta de adaptação", () => {
       { id: "r2", state: "gap", priority: "required", quote: "Kubernetes obrigatório", evidence: [] },
     ]);
     expect(view.changes).toEqual([
-      { id: "c1", section: "Experiência", text: "Construí uma interface com React.", before: 2, after: 1 },
+      { id: "c1", section: "Resumo", text: "Construí uma interface com React.", before: "", after: "Construção de uma interface com React." },
+      { id: "c2", section: "Experiência", text: "Construí uma interface com React.", before: "Construí uma interface com React.", after: "Construção de uma interface com React." },
     ]);
+  });
+
+  it("adapta a mesma base a duas vagas distintas com antes, sugestão e evidência", async () => {
+    const original = "Desenvolvi interfaces em React e escrevi testes de componentes.";
+    const confirmed = { ...base, summary: "Atuação em produtos digitais.", experience: `Empresa A · 2020–2024\n- ${original}` };
+    const design = prepareProposalInput(confirmed, "Atue na construção de interfaces com React.", "pt-BR");
+    const quality = prepareProposalInput(confirmed, "Trabalhe com testes de componentes e garanta a qualidade.\nCypress obrigatório", "pt-BR");
+    const [forDesign, forQuality] = await Promise.all([runProvider(design, syntheticProvider), runProvider(quality, syntheticProvider)]);
+    if (!forDesign.output || !forQuality.output) throw Error("As duas vagas devem gerar sugestões.");
+    const first = presentProposal(forDesign.output, design, confirmed.summary);
+    const second = presentProposal(forQuality.output, quality, confirmed.summary);
+    expect(first.changes[0]).toMatchObject({ before: confirmed.summary, after: "Desenvolvimento de interfaces em React e escrita de testes de componentes.", text: `- ${original}` });
+    expect(second.changes[0]).toMatchObject({ before: confirmed.summary, after: "Escrita de testes de componentes e desenvolvimento de interfaces em React.", text: `- ${original}` });
+    expect(second.requirements.find(item => item.quote === "Cypress obrigatório")).toMatchObject({ state: "gap", evidence: [] });
+    const accepted = consolidateReview(confirmed, quality, forQuality.output, [second.changes[1].id]);
+    expect(accepted?.content).toEqual({ ...confirmed, experience: `Empresa A · 2020–2024\n- ${second.changes[0].after}` });
+    expect(consolidateReview(confirmed, quality, forQuality.output, [])?.content).toEqual(confirmed);
+    expect(confirmed.experience).toContain(original);
+  });
+
+  it("adapta o texto de um currículo importado sem mover dados de contato para o resumo", async () => {
+    const imported = { ...base, experience: "", summary: "Contato: cv@example.com",
+      other: "Agência A · 2020–2024\nImplementei interfaces com React e documentei testes de componentes." };
+    const importedInput = prepareProposalInput(imported, "React", "pt-BR");
+    const { output } = await runProvider(importedInput, syntheticProvider);
+    expect(output?.changes.map(change => change.operation)).toEqual(["rewrite_fact"]);
+    if (!output) throw Error("A experiência importada deveria ter uma sugestão.");
+    expect(consolidateReview(imported, importedInput, output, [output.changes[0].id])?.content.summary).toBe(imported.summary);
   });
 
   it("bloqueia referências de outra base, trechos ausentes e operações de escrita", async () => {

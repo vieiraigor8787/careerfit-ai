@@ -4,18 +4,20 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { isRevisionId } from "../../../domain/resume";
 import type { ProposalPreview } from "../../../domain/proposal";
+import { ChangeDetails } from "./change-details";
 
 const messages: Record<string, string> = {
   unconfigured: "Confira a configuração do provedor e a chave do servidor Supabase.",
   unavailable: "Confirme a vaga e o currículo base para gerar uma proposta.",
   conflict: "A vaga ou o currículo base mudou. Recarregue a página para usar as versões ativas.",
-  limited: "Você atingiu o limite diário de 10 propostas de teste.",
+  limited: "Você atingiu o limite diário de 10 propostas.",
   too_long: "A descrição tem mais de 20 mil caracteres. Confirme uma versão mais curta da vaga.",
   no_facts: "Adicione experiências ou competências à revisão do currículo base.",
   no_description: "Confirme uma descrição que contenha os requisitos da vaga.",
   input_budget: "Os trechos da vaga e da base excedem o limite de envio. Confirme versões mais curtas.",
   consent_required: "Confirme o envio dos trechos ao OpenRouter para gerar a proposta.",
-  invalid_output: "A proposta não passou na validação. Confira se a descrição contém requisitos em linhas separadas.",
+  invalid_output: "A resposta do provedor não passou na validação. Tente gerar novamente.",
+  generation_failed: "O provedor não conseguiu gerar a adaptação. Tente novamente em instantes.",
 };
 
 export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
@@ -56,22 +58,36 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
     }
   }
 
+  function startAgain() {
+    key.current = null;
+    setPreview(null);
+    setProposalId(null);
+    setConsent(false);
+  }
+
   return (
     <section className="resume-section" aria-labelledby="proposal-heading">
-      <h2 id="proposal-heading">{external ? "Proposta de adaptação" : "Proposta de teste"}</h2>
+      <h2 id="proposal-heading">Adaptação do currículo</h2>
+      {!external && <p>Modo local. Usa regras de correspondência entre a vaga e os trechos da base.</p>}
       {external && !preview && <label className="resume-confirm">
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
         Autorizo o envio ao OpenRouter dos trechos profissionais do currículo e da descrição da vaga.
       </label>}
       {!preview && <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
-        {busy ? "Gerando…" : pending ? "Consultar proposta" : external ? "Gerar proposta" : "Gerar proposta de teste"}
+        {busy ? "Gerando…" : pending ? "Consultar proposta" : "Gerar adaptação para esta vaga"}
       </button>}
       {error && <p role="alert">{error}</p>}
       {pending && <p role="status">Proposta em andamento.</p>}
       {preview && (
         <>
-          <h3>Requisitos e evidências</h3>
-          <ul>{preview.requirements.map(requirement => <li key={requirement.id}>
+          <h3>Alterações sugeridas</h3>
+          {preview.changes.length ? <ul className="review-choices">{preview.changes.map(change => <li key={change.id}>
+            <h4>{change.section}</h4>
+            <ChangeDetails change={change} />
+          </li>)}</ul> : <p>Nenhuma alteração sustentada pela base. Confira os requisitos e as lacunas.</p>}
+          <details>
+            <summary>Requisitos, evidências e lacunas</summary>
+            <ul>{preview.requirements.map(requirement => <li key={requirement.id}>
             <p><strong>{requirement.state === "gap" ? "Lacuna" : "Evidência na base"}</strong> · {requirement.quote}
               {requirement.priority === "required" && " · obrigatório"}
               {requirement.priority === "preferred" && " · desejável"}
@@ -81,13 +97,12 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
               <p>Experiência relacionada</p>
               {requirement.relatedEvidence.map((text, index) => <blockquote key={index}>{text}</blockquote>)}
             </> : null}
-          </li>)}</ul>
-          <h3>Alterações sugeridas</h3>
-          {preview.changes.length ? <ul>{preview.changes.map(change => <li key={change.id}>
-            <p>{change.section} · mover trecho da posição {change.before} para {change.after} entre os trechos analisados</p>
-            <blockquote>{change.text}</blockquote>
-          </li>)}</ul> : <p>Nenhuma mudança de ordem sugerida.</p>}
-          {proposalId && <Link className="button" href={`/painel/vagas/propostas/${proposalId}`}>Revisar proposta</Link>}
+            </li>)}</ul>
+          </details>
+          {proposalId && <Link className="button" href={`/painel/vagas/propostas/${proposalId}`}>
+            {preview.changes.length ? "Revisar proposta" : "Revisar currículo sem alterações"}
+          </Link>}
+          <p><button type="button" onClick={startAgain}>Gerar outra proposta</button></p>
         </>
       )}
     </section>

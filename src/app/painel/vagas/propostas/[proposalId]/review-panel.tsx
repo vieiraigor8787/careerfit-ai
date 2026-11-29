@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { proposalSections, type ProposalPreview } from "../../../../../domain/proposal";
 import type { ApprovedVersion, SavedReview } from "../../../../../domain/review";
+import { ChangeDetails } from "../../change-details";
 
 type Choice = ProposalPreview["changes"][number] & { requirements: string[] };
 type Operation = "review" | "approve";
@@ -83,10 +84,9 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
               onChange={event => toggle(choice.id, event.target.checked)} />
             Aceitar alteração em {choice.section}
           </label>
-          <p>Antes · posição {choice.before} / Depois · posição {choice.after} entre os trechos analisados</p>
+          <ChangeDetails change={choice} />
           <p>Requisitos atendidos · {choice.requirements.join(" · ")}</p>
-          <blockquote>{choice.text}</blockquote>
-        </li>)}</ul> : <p>A proposta manteve a ordem dos trechos do currículo.</p>}
+        </li>)}</ul> : <p>O preview mantém o conteúdo da base. Nenhuma alteração foi validada para esta vaga.</p>}
         {!locked && <button className="button" type="button" disabled={Boolean(busy) || clean} onClick={() => void mutate("review")}>
           {busy === "review" ? "Salvando…" : "Salvar revisão e gerar preview"}
         </button>}

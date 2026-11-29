@@ -10,10 +10,10 @@ const base = { ...blankResume(), name: "Pessoa Fictícia", email: "cv@example.co
 };
 const description = "Kubernetes obrigatório\nReact\n3 anos de React\nPessoa Fictícia\nEnvie para vaga@example.com\n11 912345678";
 const input = prepareExternalInput(prepareProposalInput(base, description, "pt-BR"), base);
-const supplied = { schemaVersion: 1, requirements: [
+const supplied = { schemaVersion: 2, requirements: [
   { id: "r1", quote: "Kubernetes obrigatório", priority: "required", state: "gap", evidenceIds: [], relatedEvidenceIds: ["experience:2"] },
   { id: "r2", quote: "React", priority: "unspecified", state: "evidenced", evidenceIds: ["experience:3"], relatedEvidenceIds: [] },
-], changes: [{ id: "c1", operation: "promote_fact", factId: "experience:3", requirementIds: ["r2"] }] };
+], changes: [{ id: "c1", operation: "rewrite_fact", factId: "experience:3", requirementIds: ["r2"] }] };
 
 function response(output: unknown, finish_reason = "stop") {
   return Response.json({ model: "qwen/example-model", usage: { prompt_tokens: 180, completion_tokens: 120, cost: 0.001 },
@@ -36,14 +36,16 @@ describe("OpenRouter", () => {
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
     const body = JSON.parse(String(request?.body));
-    expect(body).toMatchObject({ max_completion_tokens: 2000, response_format: { type: "json_schema", json_schema: { strict: true } },
+    expect(body).toMatchObject({ max_completion_tokens: 4000, response_format: { type: "json_schema", json_schema: { strict: true } },
       provider: { zdr: true, data_collection: "deny", require_parameters: true, max_price: { prompt: 0.5, completion: 2, request: 0 } },
-      plugins: [{ id: "auto-router", cost_tier: "low" }],
+      plugins: [{ id: "auto-router", cost_tier: "low", excluded_models: ["deepseek/deepseek-v4.1-flash-1017"] }],
     });
     expect(body.messages.map((item: { role: string }) => item.role)).toEqual(["system", "user"]);
     expect(JSON.parse(body.messages[1].content)).toEqual(input);
     expect(body.messages[1].content).not.toMatch(/Pessoa Fictícia|example\.com|Rua Teste|912345678/);
     expect(result.metrics).toMatchObject({ outcome: "success", resolvedModel: "qwen/example-model", inputTokens: 180, outputTokens: 120, costUsd: 0.001 });
+    if (!result.output) throw Error("A resposta deveria gerar uma proposta.");
+    expect(presentProposal(result.output, input).changes[0]).toMatchObject({ before: "Implementei React.", after: "Implementação de React." });
   });
 
   it("conserva Kubernetes como lacuna e mostra Docker como experiência relacionada", async () => {
@@ -65,7 +67,7 @@ describe("OpenRouter", () => {
     expect(output?.changes).toEqual([]);
   });
 
-  it("rejeita texto reescrito e normaliza limite, recusa e resposta interrompida", async () => {
+  it("rejeita redação livre retornada pelo provedor e normaliza as falhas", async () => {
     const fetcher = vi.fn<typeof fetch>();
     const run = () => runProvider(input, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
     fetcher.mockResolvedValueOnce(response({ ...supplied, changes: [{ ...supplied.changes[0], text: "Liderei Kubernetes" }] }));

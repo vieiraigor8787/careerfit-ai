@@ -18,6 +18,8 @@ D11 entregou o histórico por vaga com metadados de origem, atalhos da versão a
 
 D12 concluiu a verificação local de segurança com duas contas sintéticas e um visitante. Foram testados limites, cache, origem de requisições, recusa de downloads alheios, integridade por SHA-256, expiração de tentativa, ausência de dados reservados nos logs do Next.js e exclusão da conta de teste. O procedimento está em [segurança](security.md#procedimento-de-exclusão-de-conta). A D13 verifica a jornada e a fidelidade dos arquivos em dois idiomas.
 
+Antes da D13, o schema v2 acrescentou adaptação textual ao resumo e aos trechos profissionais com evidência. O aceite exige que duas vagas relevantes à mesma base gerem redações distintas, que a revisão apresente antes, depois e origem e que os arquivos reflitam a seleção aprovada. Propostas e exportações existentes permanecem disponíveis. [Pipeline de IA](ai-pipeline.md)
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

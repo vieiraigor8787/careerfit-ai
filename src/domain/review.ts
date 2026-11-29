@@ -1,4 +1,4 @@
-import { proposalLimits, type ProposalInput, type ProposalOutput } from "./proposal";
+import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
 
 export const reviewTemplateVersion = "ats-standard-v1";
@@ -41,9 +41,26 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
 
   for (const change of changes) {
     const target = input.facts.find(fact => fact.id === change.factId);
-    if (!target || sections.has(target.section)) return null;
-    sections.add(target.section);
+    if (!target) return null;
+    const section = change.operation === "focus_summary" ? "summary" : target.section;
+    if (sections.has(section)) return null;
+    sections.add(section);
     const lines = content[target.section].split("\n");
+    if (change.operation !== "promote_fact") {
+      const line = Number(target.id.split(":")[1]) - 1;
+      const replacement = proposalTextReplacement(change, input, output.requirements);
+      if (!replacement || !Number.isSafeInteger(line) || base[target.section].split("\n")[line]?.trim() !== target.text) return null;
+      if (change.operation === "focus_summary") {
+        const originalSummary = base.summary.split("\n").map(value => value.trim()).filter(Boolean);
+        const summaryFacts = input.facts.filter(fact => fact.section === "summary");
+        if (originalSummary.length !== summaryFacts.length || originalSummary.some((value, index) => value !== summaryFacts[index].text)) return null;
+        content.summary = replacement;
+      } else {
+        lines[line] = `${lines[line].match(/^\s*/u)?.[0] ?? ""}${replacement}`;
+        content[target.section] = lines.join("\n");
+      }
+      continue;
+    }
     const positions = input.facts.filter(fact => fact.section === target.section).map(fact => {
       const line = Number(fact.id.split(":")[1]) - 1;
       return Number.isSafeInteger(line) && lines[line]?.trim() === fact.text ? line : -1;
@@ -57,5 +74,5 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     content[target.section] = lines.join("\n");
   }
 
-  return { acceptedIds: changes.map(change => change.id), content };
+  return parseResumeContent(content) ? { acceptedIds: changes.map(change => change.id), content } : null;
 }

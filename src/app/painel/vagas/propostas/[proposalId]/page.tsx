@@ -32,7 +32,7 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
   const version = parseApprovedVersion(approved.data);
   const failed = review.error || approved.error || base.error || job.error || (review.data && !initial) || (approved.data && (!version || !initial));
   const stale = base.data?.active_revision_id !== proposal.base_revision_id || job.data?.active_snapshot_id !== proposal.job_snapshot_id;
-  const preview = presentProposal(material.output, material.input);
+  const preview = presentProposal(material.output, material.input, material.base.summary);
   const choices = preview.changes.map(change => ({ ...change, requirements: material.output.changes
     .find(item => item.id === change.id)?.requirementIds.flatMap(id => preview.requirements.find(item => item.id === id)?.quote ?? []) ?? [] }));
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { groundExternalProposal } from "../../domain/evidence";
+import { addTextChanges, groundExternalProposal } from "../../domain/evidence";
 import {
   prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
   type ProposalInput, type ProposalRequest,
@@ -18,8 +18,9 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
   try {
     const result = await provider.generate(input, { signal: AbortSignal.timeout(proposalLimits.seconds * 1000), schemaVersion: proposalSchemaVersion });
     const valid = validateProposal(result.content, input);
-    if (!valid) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
-    const output = provider.provider === "openrouter" ? groundExternalProposal(valid, input) : valid;
+    if (!valid || valid.schemaVersion !== proposalSchemaVersion) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
+    const grounded = provider.provider === "openrouter" ? groundExternalProposal(valid, input) : valid;
+    const output = addTextChanges(grounded, input);
     return { output, failure: null, metrics: metrics("success", result.usage) };
   } catch (error) {
     return { output: null, failure: "generation_failed" as const,
@@ -49,13 +50,13 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   const reservation = await writer.rpc("reserve_adaptation_proposal", {
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
-    p_prompt_version: external ? "openrouter-v1" : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
+    p_prompt_version: external ? "openrouter-v2" : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {
     const saved = await db.from("adaptation_proposals").select("output_json").eq("id", reservation.data.proposalId).maybeSingle();
     const output = validateProposal(saved.data?.output_json, input);
-    return output ? { status: "ready", proposalId: reservation.data.proposalId, preview: presentProposal(output, input) } : { status: "unavailable" };
+    return output ? { status: "ready", proposalId: reservation.data.proposalId, preview: presentProposal(output, input, base.summary) } : { status: "unavailable" };
   }
   if (reservation.data.status !== "reserved" || !isRevisionId(reservation.data.requestId)) {
     const status: unknown = reservation.data.status;
@@ -70,5 +71,5 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   if (saved.error) return { status: "retry" };
   if (!result.output) return { status: result.failure };
   if (!isRevisionId(saved.data)) return { status: "expired" };
-  return { status: "ready", proposalId: saved.data, preview: presentProposal(result.output, input) };
+  return { status: "ready", proposalId: saved.data, preview: presentProposal(result.output, input, base.summary) };
 }

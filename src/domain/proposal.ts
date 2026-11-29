@@ -1,7 +1,8 @@
 import { isRevisionId, type ResumeContent } from "./resume";
+import { focusedSummary, rewriteEvidence } from "./rewrite";
 
-export const proposalSchemaVersion = 1;
-export const proposalPromptVersion = "proposal-v1";
+export const proposalSchemaVersion = 2;
+export const proposalPromptVersion = "proposal-v2";
 export const proposalLimits = { description: 20000, requirements: 24, changes: 5, seconds: 30 } as const;
 export const proposalSections = {
   summary: "Resumo", experience: "Experiência", education: "Formação", skills: "Competências", other: "Texto do currículo",
@@ -10,11 +11,11 @@ export const proposalSections = {
 export type ProposalLanguage = "pt-BR" | "en";
 type Section = keyof typeof proposalSections;
 type Fact = { id: string; section: Section; text: string };
-export type ProposalInput = { language: ProposalLanguage; description: string; facts: Fact[] };
+export type ProposalInput = { language: ProposalLanguage; description: string; facts: Fact[]; canReplaceSummary: boolean };
 export type ProposalRequest = { snapshotId: string; baseRevisionId: string; idempotencyKey: string; language: ProposalLanguage; externalConsent?: boolean };
 type Requirement = { id: string; priority: "required" | "preferred" | "unspecified"; quote: string; state: "evidenced" | "gap"; evidenceIds: string[]; relatedEvidenceIds?: string[] };
-type Change = { id: string; operation: "promote_fact"; factId: string; requirementIds: string[] };
-export type ProposalOutput = { schemaVersion: 1; requirements: Requirement[]; changes: Change[] };
+export type Change = { id: string; operation: "promote_fact" | "focus_summary" | "rewrite_fact"; factId: string; requirementIds: string[] };
+export type ProposalOutput = { schemaVersion: 1 | 2; requirements: Requirement[]; changes: Change[] };
 
 export function parseProposalRequest(value: unknown): ProposalRequest | null {
   if (!record(value)) return null;
@@ -39,7 +40,20 @@ export function prepareProposalInput(base: ResumeContent, description: string, l
       facts.push({ id: `${section}:${index + 1}`, section, text });
     }
   }
-  return { language, description, facts };
+  const summaryLines = base.summary.split("\n").filter(line => line.trim()).length;
+  const canReplaceSummary = base.summary.length <= 1200 && facts.filter(fact => fact.section === "summary").length === summaryLines;
+  return { language, description, facts, canReplaceSummary };
+}
+
+export function proposalTextReplacement(change: Change, input: ProposalInput, requirements: Requirement[]): string | null {
+  const evidence = input.facts.find(fact => fact.id === change.factId);
+  const quote = requirements.find(item => item.id === change.requirementIds[0])?.quote;
+  if (!evidence || !quote || (evidence.section !== "experience" && evidence.section !== "other")) return null;
+  if (change.operation === "rewrite_fact") return rewriteEvidence(evidence.text, quote, input.language);
+  if (change.operation !== "focus_summary" || !input.canReplaceSummary) return null;
+  const changed = focusedSummary(evidence.text, quote, input.language);
+  const original = input.facts.filter(fact => fact.section === "summary").map(fact => fact.text).join("\n");
+  return changed === original ? null : changed;
 }
 
 function knownIds(value: unknown, allowed: Set<string>, max: number): value is string[] {
@@ -49,7 +63,7 @@ function knownIds(value: unknown, allowed: Set<string>, max: number): value is s
 
 export function validateProposal(value: unknown, input: ProposalInput): ProposalOutput | null {
   if (!record(value) || Object.keys(value).some(key => !["schemaVersion", "requirements", "changes"].includes(key)) ||
-    value.schemaVersion !== proposalSchemaVersion || !Array.isArray(value.requirements) ||
+    (value.schemaVersion !== 1 && value.schemaVersion !== proposalSchemaVersion) || !Array.isArray(value.requirements) ||
     !value.requirements.length || value.requirements.length > proposalLimits.requirements ||
     !Array.isArray(value.changes) || value.changes.length > proposalLimits.changes) return null;
   const factIds = new Set(input.facts.map(fact => fact.id));
@@ -71,30 +85,53 @@ export function validateProposal(value: unknown, input: ProposalInput): Proposal
   for (const item of value.changes) {
     if (!record(item) || Object.keys(item).some(key => !["id", "operation", "factId", "requirementIds"].includes(key))) return null;
     const { id, operation, factId, requirementIds: links } = item;
-    if (typeof id !== "string" || !/^c[1-9]\d?$/.test(id) || changes.some(change => change.id === id) || operation !== "promote_fact" ||
+    if (typeof id !== "string" || !/^c[1-9]\d?$/.test(id) || changes.some(change => change.id === id) ||
+      (operation !== "promote_fact" && (value.schemaVersion !== 2 || (operation !== "focus_summary" && operation !== "rewrite_fact"))) ||
       typeof factId !== "string" || !knownIds(links, requirementIds, 4) || !links.length ||
       !links.every(requirementId => requirements.get(requirementId)?.evidenceIds.includes(factId))) return null;
     const index = input.facts.findIndex(fact => fact.id === factId);
     const fact = input.facts[index];
-    if (!fact || changedSections.has(fact.section) || input.facts.findIndex(other => other.section === fact.section) === index) return null;
-    changedSections.add(fact.section);
-    changes.push({ id, operation, factId, requirementIds: links });
+    if (!fact) return null;
+    const target = operation === "focus_summary" ? "summary" : fact.section;
+    if (changedSections.has(target)) {
+      if (value.schemaVersion === 1) return null;
+      continue;
+    }
+    const change: Change = { id, operation, factId, requirementIds: links };
+    if (operation === "promote_fact") {
+      if (input.facts.findIndex(other => other.section === fact.section) === index) {
+        if (value.schemaVersion === 1) return null;
+        continue;
+      }
+    } else if (!proposalTextReplacement(change, input, [...requirements.values()])) {
+      continue;
+    }
+    changedSections.add(target);
+    changes.push(change);
   }
-  return { schemaVersion: proposalSchemaVersion, requirements: [...requirements.values()], changes };
+  return { schemaVersion: value.schemaVersion, requirements: [...requirements.values()], changes };
 }
 
-export function presentProposal(proposal: ProposalOutput, input: ProposalInput) {
+type PresentedChange = { id: string; section: string; text: string } &
+  ({ before: number; after: number } | { before: string; after: string });
+
+export function presentProposal(proposal: ProposalOutput, input: ProposalInput, summary = "") {
   const facts = new Map(input.facts.map(fact => [fact.id, fact]));
   return {
     requirements: proposal.requirements.map(({ id, priority, quote, state, evidenceIds, relatedEvidenceIds }) => ({
       id, priority, quote, state, evidence: evidenceIds.flatMap(id => facts.get(id)?.text ?? []),
       ...(relatedEvidenceIds?.length ? { relatedEvidence: relatedEvidenceIds.flatMap(id => facts.get(id)?.text ?? []) } : {}),
     })),
-    changes: proposal.changes.flatMap(({ id, factId }) => {
-      const fact = facts.get(factId);
+    changes: proposal.changes.flatMap<PresentedChange>(change => {
+      const fact = facts.get(change.factId);
       if (!fact) return [];
-      const before = input.facts.filter(item => item.section === fact.section).findIndex(item => item.id === factId) + 1;
-      return [{ id, section: proposalSections[fact.section], text: fact.text, before, after: 1 }];
+      const position = input.facts.filter(item => item.section === fact.section).findIndex(item => item.id === fact.id) + 1;
+      if (change.operation === "promote_fact") return [{ id: change.id, section: proposalSections[fact.section], text: fact.text, before: position, after: 1 }];
+      const text = proposalTextReplacement(change, input, proposal.requirements);
+      if (!text) return [];
+      const summaryChange = change.operation === "focus_summary";
+      return [{ id: change.id, section: proposalSections[summaryChange ? "summary" : fact.section],
+        text: fact.text, before: summaryChange ? summary : fact.text, after: text }];
     }),
   };
 }

@@ -33,7 +33,7 @@ export default async function JobsPage({ searchParams }: {
   const source = canonicalJobUrl(saved?.source_url) ?? "";
   const past = job && selected !== job.active_snapshot_id;
   const base = saved && !past ? await supabase.from("resume_bases").select("active_revision_id").maybeSingle() : null;
-  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id")
+  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id, schema_version")
     .eq("job_id", job.id).eq("job_snapshot_id", selected).eq("base_revision_id", base.data.active_revision_id)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
   const versions = await history;
@@ -56,6 +56,16 @@ export default async function JobsPage({ searchParams }: {
               {vaga && <Link href="/painel/vagas">Cadastrar outra vaga</Link>}
             </section>
           )}
+          {job && saved && selected && !past && (base?.data?.active_revision_id ? (
+            <>
+              <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
+                baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
+              {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>
+                {latestProposal.data.schema_version === 1 ? "Abrir proposta anterior de ordenação" : "Abrir última proposta salva"}
+              </Link></p>}
+            </>
+          ) : base?.error ? <p role="alert">Não foi possível carregar a revisão do currículo base.</p>
+            : <p><Link href="/painel/base">Confirme o currículo base</Link> para gerar a proposta.</p>)}
           {job && Boolean(revisions?.data?.length) && (
             <section className="resume-section">
               <h2>Versões da descrição da vaga</h2>
@@ -76,17 +86,9 @@ export default async function JobsPage({ searchParams }: {
               <div className="resume-history">{saved.description_text}</div>
             </section>
           ) : (
-            <>
-              {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>Abrir última proposta salva</Link></p>}
-              {job && selected && (base?.data?.active_revision_id ? (
-                <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
-                  baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
-              ) : base?.error ? <p role="alert">Não foi possível carregar a revisão do currículo base.</p>
-                : <p><Link href="/painel/base">Confirme o currículo base</Link> para gerar a proposta.</p>)}
-              <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
-                initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
-                initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
-            </>
+            <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
+              initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
+              initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
           )}
         </>
       )}
