@@ -45,6 +45,7 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | `npm run typecheck` | Tipos da aplicação e das rotas |
 | `npm test` | Testes automatizados com Vitest |
 | `npm run test:auth` | Login, isolamento, histórico e ativação no Supabase local com as migrações aplicadas |
+| `npm run test:security` | Rotas privadas, limites, downloads, integridade e exclusão de dados sintéticos no build local |
 | `npm run check` | Lint, tipos e testes em sequência |
 | `npm run build` | Build de produção |
 | `npm start` | Serve o build de produção |

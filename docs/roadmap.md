@@ -16,6 +16,8 @@ D10 concluiu a validação local de runtime. Next.js com Node.js 24 em Linux, a 
 
 D11 entregou o histórico por vaga com metadados de origem, atalhos da versão atual, downloads anteriores e acesso à retomada. Os testes locais verificaram os bytes e hashes de PDF e DOCX da v1 após a publicação da v2. A falha da v3 manteve a v2 atual. Na integração, concluir a v3 depois da v4 manteve a v4 atual. A D12 cobre segurança e falhas do fluxo completo.
 
+D12 concluiu a verificação local de segurança com duas contas sintéticas e um visitante. Foram testados limites, cache, origem de requisições, recusa de downloads alheios, integridade por SHA-256, expiração de tentativa, ausência de dados reservados nos logs do Next.js e exclusão da conta de teste. O procedimento está em [segurança](security.md#procedimento-de-exclusão-de-conta). A D13 verifica a jornada e a fidelidade dos arquivos em dois idiomas.
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

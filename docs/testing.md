@@ -12,6 +12,12 @@
 | Artefatos | Extração de PDF e inspeção de OOXML com fixtures | Confrontar texto e ordem com o DTO aprovado, após normalizar apenas espaços e quebras. Conferir acentos, e-mails, datas, títulos e bullets. Abrir no Word ou LibreOffice e revisar visualmente a quebra de páginas em dois tamanhos de currículo. |
 | Ambiente implantado | Smoke no host escolhido | Cookies, login, escopo de usuário, fontes, bytes de PDF/DOCX, download, latência, consumo e recuperação após interrupção. |
 
+## Repetir a verificação local da D12
+
+Com o Supabase local iniciado, rode `npm run check`, `npm run build` e `npm run test:security`. A verificação HTTP inicia o próprio build numa porta livre, provisiona duas contas sintéticas e as remove após o teste. Ela verifica respostas privadas de sessão, origem de escrita, rejeição de upload e URL fora dos limites, acesso aos dois formatos, verificação do hash e exclusão da conta fictícia. O teste verifica os logs do processo Next.js local. Cookies `Secure` e a configuração de logs do host são verificações do preview hospedado.
+
+Para testar as políticas e a expiração dos 90 segundos de uma geração, rode `npm run test:auth -- --expired-render`. O teste normal `npm run test:auth` verifica a publicação, a falha parcial e a recuperação sem aguardar esse prazo.
+
 ## Fixtures de qualidade de IA
 
 Usar pelo menos seis casos versionados, com fatos de referência e resultado esperado para as afirmações críticas.

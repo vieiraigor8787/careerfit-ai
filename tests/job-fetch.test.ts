@@ -3,8 +3,8 @@ import { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchJobHtml, isPublicIPv4 } from "../src/server/job/fetch";
 
-const mocked = vi.hoisted(() => ({ resolve: vi.fn(), request: vi.fn() }));
-vi.mock("node:dns/promises", () => ({ Resolver: class { resolve4 = mocked.resolve; cancel() {} } }));
+const mocked = vi.hoisted(() => ({ resolve: vi.fn(), request: vi.fn(), cancel: vi.fn() }));
+vi.mock("node:dns/promises", () => ({ Resolver: class { resolve4 = mocked.resolve; cancel = mocked.cancel; } }));
 vi.mock("node:https", () => ({ request: mocked.request, Agent: class { destroy() {} } }));
 
 const url = "https://cvortex.vagas.solides.com.br/vaga/1234";
@@ -63,5 +63,23 @@ describe("saída de rede da importação", () => {
   it("aplica o limite também quando a origem omite o tamanho", async () => {
     response(200, { "content-type": "text/html" }, [Buffer.alloc(1024 * 1024), Buffer.from("x")]);
     expect(await fetchJobHtml(url)).toBeNull();
+  });
+
+  it("cancela o DNS ao atingir o prazo e conserva a colagem como fallback", async () => {
+    const controller = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
+    try {
+      mocked.resolve.mockImplementation(() => new Promise((_resolve, reject) => {
+        mocked.cancel.mockImplementation(() => reject(new Error("Consulta cancelada")));
+      }));
+      const pending = fetchJobHtml(url);
+      controller.abort();
+      await expect(pending).resolves.toBeNull();
+      expect(deadline).toHaveBeenCalledWith(5000);
+      expect(mocked.cancel).toHaveBeenCalledOnce();
+      expect(mocked.request).not.toHaveBeenCalled();
+    } finally {
+      deadline.mockRestore();
+    }
   });
 });

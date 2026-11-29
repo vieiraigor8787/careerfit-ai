@@ -1,31 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { parseEnv } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
+import { localSupabase } from "./local-supabase.mjs";
 
-function localCredentials() {
-  const cli = process.env.SUPABASE_CLI || "supabase";
-  for (const flags of [["--env", "--output-format", "text"], ["-o", "env"]]) {
-    try {
-      const output = execFileSync(cli, ["status", ...flags], {
-        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
-      });
-      const values = parseEnv(output);
-      if (values.API_URL || values.SUPABASE_URL) return values;
-    } catch {
-      continue;
-    }
-  }
-  throw new Error("Inicie um Supabase local e deixe a CLI disponível.");
-}
-
-const local = localCredentials();
-const url = new URL(local.API_URL || local.SUPABASE_URL);
-assert.ok(url.protocol === "http:" && url.hostname === "127.0.0.1", "Use o Supabase local.");
-const publicKey = local.PUBLISHABLE_KEY || local.ANON_KEY;
-const serverKey = local.SECRET_KEY || local.SERVICE_ROLE_KEY;
-assert.ok(publicKey && serverKey, "O Supabase local precisa fornecer as duas chaves.");
+const { url, publicKey, serverKey } = localSupabase();
 const options = { auth: { autoRefreshToken: false, persistSession: false } };
 const admin = createClient(url.origin, serverKey, options);
 const anonymous = createClient(url.origin, publicKey, options);
@@ -338,7 +317,21 @@ try {
   assert.equal(requireSuccess(await admin.rpc("fail_resume_render", { ...attemptArgs(thirdId, failedThird.attemptId), p_failure: "render_failed" })), true);
   assert.equal(await currentVersion(), versionId);
   const fourthId = await approveForActive();
+  const checkExpiry = process.argv.includes("--expired-render");
+  let expiredAttempt;
+  if (checkExpiry) {
+    expiredAttempt = requireSuccess(await claimRender(thirdId));
+    assert.equal(expiredAttempt.status, "claimed");
+    const { lease_expires_at } = requireSuccess(await first.client.from("resume_versions").select("lease_expires_at").eq("id", thirdId).single());
+    await delay(Math.max(0, Date.parse(lease_expires_at) - Date.now()) + 500);
+    assert.equal(requireSuccess(await admin.rpc("fail_resume_render", { ...attemptArgs(thirdId, expiredAttempt.attemptId), p_failure: "render_failed" })), false);
+  }
   const third = requireSuccess(await claimRender(thirdId));
+  assert.equal(third.status, "claimed");
+  if (expiredAttempt) {
+    assert.notEqual(third.attemptId, expiredAttempt.attemptId);
+    assert.equal(requireSuccess(await publish(thirdId, expiredAttempt.attemptId)), false);
+  }
   const fourth = requireSuccess(await claimRender(fourthId));
   for (const [id, attempt] of [[fourthId, fourth], [thirdId, third]]) {
     await uploadArtifact(id, attempt.attemptId, "pdf");
@@ -381,6 +374,7 @@ try {
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
   console.log("Supabase local: autenticação, isolamento, histórico de versões, integridade de PDF e Word, retentativas e finalização fora de ordem verificados.");
+  if (checkExpiry) console.log("Lease expirado: a tentativa anterior não pode publicar nem registrar falha após o prazo.");
 } finally {
   if (exportPaths.length) requireSuccess(await admin.storage.from("resume-versions").remove(exportPaths));
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));

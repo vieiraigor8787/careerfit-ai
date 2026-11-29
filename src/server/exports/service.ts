@@ -17,7 +17,7 @@ export async function versionStatus(db: SupabaseClient, id: string) {
   return row.error ? { status: "failed" } : version ? { status: "ok", version } : { status: "unavailable" };
 }
 
-const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+export const artifactHash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 export async function renderVersion(db: SupabaseClient, writer: SupabaseClient, userId: string, id: string) {
   const version = await findVersion(db, id);
@@ -55,7 +55,7 @@ export async function renderVersion(db: SupabaseClient, writer: SupabaseClient, 
 
     failure = "publish_failed";
     const result = await writer.rpc("publish_resume_render", { ...attempt,
-      p_pdf_sha: hash(pdf), p_pdf_bytes: pdf.length, p_docx_sha: hash(docx), p_docx_bytes: docx.length });
+      p_pdf_sha: artifactHash(pdf), p_pdf_bytes: pdf.length, p_docx_sha: artifactHash(docx), p_docx_bytes: docx.length });
     if (result.error || !result.data) throw new Error();
     return versionStatus(db, id);
   } catch {
