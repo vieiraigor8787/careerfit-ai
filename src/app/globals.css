@@ -160,3 +160,21 @@ h1 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.review-choices {
+  padding-left: 0;
+  list-style: none;
+}
+
+.review-choices li,
+.review-preview {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid #c9c5bd;
+  border-radius: 0.6rem;
+}
+
+.review-choices blockquote {
+  margin-inline: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid currentColor;
+}

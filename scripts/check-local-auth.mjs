@@ -89,9 +89,9 @@ try {
     name: "Pessoa de Teste",
     email: "",
     summary: "",
-    experience: "Primeira experiência revisada",
+    experience: "Primeira experiência revisada\nFrontend com React",
     education: "",
-    skills: "",
+    skills: "CSS\nSQL",
     other: "",
   };
   const confirmation = { p_content: confirmedContent, p_expected_revision: saved.id };
@@ -131,7 +131,7 @@ try {
   ]);
   const snapshot = requireSuccess(firstSave);
   assert.equal(requireSuccess(repeatedSave), snapshot);
-  const revised = { ...job, p_expected_snapshot: snapshot, p_description: "Descrição atualizada" };
+  const revised = { ...job, p_expected_snapshot: snapshot, p_description: "React\nSQL" };
   const nextSnapshot = requireSuccess(await first.client.rpc("confirm_job_snapshot", revised));
   assert.notEqual(nextSnapshot, snapshot);
   assert.equal((await first.client.rpc("confirm_job_snapshot", { ...revised, p_description: "Aba obsoleta" })).error?.code, "40001");
@@ -172,8 +172,14 @@ try {
   const requestId = concurrent.find(result => result.status === "reserved").requestId;
   const complete = { p_user_id: first.user.id, p_request_id: requestId, p_failure: null, p_output: {
     schemaVersion: 1,
-    requirements: [{ id: "r1", priority: "unspecified", quote: revised.p_description, state: "gap", evidenceIds: [] }],
-    changes: [],
+    requirements: [
+      { id: "r1", priority: "required", quote: "React", state: "evidenced", evidenceIds: ["experience:2"] },
+      { id: "r2", priority: "required", quote: "SQL", state: "evidenced", evidenceIds: ["skills:2"] },
+    ],
+    changes: [
+      { id: "c1", operation: "promote_fact", factId: "experience:2", requirementIds: ["r1"] },
+      { id: "c2", operation: "promote_fact", factId: "skills:2", requirementIds: ["r2"] },
+    ],
   } };
   const metrics = { outcome: "success", elapsedMs: 180, resolvedModel: "qwen/modelo-ficticio",
     inputTokens: 120, outputTokens: 60, costUsd: 0.0001 };
@@ -202,8 +208,62 @@ try {
   assert.equal(requireSuccess(await reserve(failedProposal)).status, "invalid_output");
   assert.equal(requireSuccess(await first.client.from("adaptation_proposals").select("id")).length, 1);
 
-  const proposalQuota = (await Promise.all(Array.from({ length: 9 }, () => reserve({ ...proposal, p_key: randomUUID() })))).map(requireSuccess);
-  assert.equal(proposalQuota.filter(result => result.status === "reserved").length, 8);
+  const reviewArgs = {
+    p_user_id: first.user.id, p_proposal_id: proposalId, p_expected_review_id: null, p_accepted_ids: [],
+    p_content: confirmedContent, p_template_version: "ats-standard-v1",
+  };
+  const saveReview = (args = reviewArgs) => admin.rpc("save_proposal_review", args);
+  assert.ok((await first.client.rpc("save_proposal_review", reviewArgs)).error);
+  assert.equal(requireSuccess(await saveReview({ ...reviewArgs, p_accepted_ids: ["c9"] })).status, "invalid");
+  const firstDraft = requireSuccess(await saveReview());
+  assert.equal(firstDraft.status, "saved");
+  const partial = { ...reviewArgs, p_expected_review_id: firstDraft.reviewId, p_accepted_ids: ["c1"],
+    p_content: { ...confirmedContent, experience: "Frontend com React\nPrimeira experiência revisada" } };
+  const reviews = (await Promise.all([saveReview(partial), saveReview(partial)])).map(requireSuccess);
+  assert.equal(reviews[0].status, "saved");
+  assert.deepEqual(reviews[0], reviews[1]);
+  const readReviews = requireSuccess(await first.client.from("proposal_reviews").select("id,review_hash,content_json,accepted_ids,revision_number").order("revision_number"));
+  const [older, newest] = readReviews;
+  assert.equal(readReviews.length, 2);
+  assert.notEqual(older.review_hash, newest.review_hash);
+  assert.deepEqual(newest.accepted_ids, ["c1"]);
+  assert.deepEqual(newest.content_json, partial.p_content);
+  assert.deepEqual(older.content_json, confirmedContent);
+  assert.deepEqual(requireSuccess(await second.client.from("proposal_reviews").select("id").eq("id", newest.id)), []);
+  const approval = { p_proposal_id: proposalId, p_review_id: newest.id, p_review_hash: newest.review_hash, p_key: randomUUID() };
+  const approve = (args = approval) => first.client.rpc("approve_proposal_review", args);
+  assert.ok((await anonymous.rpc("approve_proposal_review", approval)).error);
+  assert.equal(requireSuccess(await second.client.rpc("approve_proposal_review", approval)).status, "unavailable");
+  assert.equal(requireSuccess(await approve({ ...approval, p_review_id: older.id, p_review_hash: older.review_hash })).status, "conflict");
+  assert.equal(requireSuccess(await approve({ ...approval, p_review_hash: "0".repeat(64) })).status, "conflict");
+  assert.equal(requireSuccess(await first.client.rpc("activate_resume_revision", { p_revision: saved.id, p_expected_revision: confirmedId })), true);
+  assert.equal(requireSuccess(await approve()).status, "conflict");
+  assert.equal(requireSuccess(await first.client.rpc("activate_resume_revision", { p_revision: confirmedId, p_expected_revision: saved.id })), true);
+  const approved = (await Promise.all([approve(), approve()])).map(requireSuccess);
+  assert.equal(approved[0].status, "approved");
+  assert.deepEqual(approved[0], approved[1]);
+  assert.deepEqual(requireSuccess(await approve({ ...approval, p_key: randomUUID() })), approved[0]);
+  assert.equal(requireSuccess(await approve({ ...approval, p_review_id: older.id, p_review_hash: older.review_hash })).status, "conflict");
+  assert.equal(requireSuccess(await saveReview(partial)).status, "conflict");
+  const version = requireSuccess(await first.client.from("resume_versions").select("id,version_number,render_status,review_id,approved_hash").single());
+  assert.deepEqual(version, { id: approved[0].versionId, version_number: 1, render_status: "pending", review_id: newest.id, approved_hash: newest.review_hash });
+  assert.deepEqual(requireSuccess(await second.client.from("resume_versions").select("id").eq("id", version.id)), []);
+  assert.ok((await first.client.from("resume_versions").update({ render_status: "ready" }).eq("id", version.id)).error);
+  assert.equal(requireSuccess(await first.client.from("jobs").select("last_version_number").single()).last_version_number, 1);
+
+  const secondProposal = requireSuccess(await reserve({ ...proposal, p_key: randomUUID() }));
+  const nextProposalId = requireSuccess(await admin.rpc("complete_adaptation_proposal", { ...complete, p_request_id: secondProposal.requestId }));
+  const nextDraft = requireSuccess(await saveReview({ ...reviewArgs, p_proposal_id: nextProposalId }));
+  const nextReview = requireSuccess(await first.client.from("proposal_reviews").select("review_hash").eq("id", nextDraft.reviewId).single());
+  requireSuccess(await first.client.rpc("confirm_job_snapshot", { ...revised, p_expected_snapshot: nextSnapshot, p_description: "Vaga atualizada novamente" }));
+  assert.equal(requireSuccess(await approve({
+    p_proposal_id: nextProposalId, p_review_id: nextDraft.reviewId, p_review_hash: nextReview.review_hash, p_key: randomUUID(),
+  })).status, "conflict");
+  assert.deepEqual(requireSuccess(await approve()), approved[0]);
+
+  const active = requireSuccess(await first.client.from("jobs").select("active_snapshot_id").single()).active_snapshot_id;
+  const proposalQuota = (await Promise.all(Array.from({ length: 8 }, () => reserve({ ...proposal, p_key: randomUUID(), p_snapshot_id: active })))).map(requireSuccess);
+  assert.equal(proposalQuota.filter(result => result.status === "reserved").length, 7);
   assert.equal(proposalQuota.filter(result => result.status === "limited").length, 1);
   assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
 
@@ -222,7 +282,7 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões, vagas, propostas, cotas e métricas verificados.");
+  console.log("Supabase local: autenticação, isolamento, arquivos privados, propostas, cotas, métricas, revisões e aprovações verificados.");
 } finally {
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));

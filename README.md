@@ -25,6 +25,8 @@ Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste*
 
 Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUTER_API_KEY` no ambiente do servidor. Com `AI_MODEL` vazio, o OpenRouter escolhe o modelo com `openrouter/auto` na faixa de custo baixa. Para fixar um modelo, defina seu identificador em `AI_MODEL`. A tela pede consentimento antes de cada envio. As propostas desta etapa sugerem a ordem de trechos existentes e mostram os requisitos faltantes.
 
+Em **Revisar proposta**, marque as sugestões que quer aceitar e salve para conferir o preview. A aprovação congela o conteúdo exibido e reserva o número da versão. Na D08, a versão fica com os arquivos aguardando geração. A exportação para PDF e Word entra na D09.
+
 ### Testar o login em um ambiente isolado
 
 Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.

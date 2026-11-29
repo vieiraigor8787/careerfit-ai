@@ -32,8 +32,8 @@ flowchart LR
 | `POST /api/jobs/import` | Lê uma URL pública suportada e devolve uma prévia editável. Em caso de falha, a pessoa pode colar a descrição. |
 | Ação de servidor em `/painel/vagas` | Cria a vaga e o primeiro snapshot ou acrescenta uma versão mediante confirmação. |
 | `POST /api/jobs/:jobId/proposals` | IDs do snapshot e da revisão, idioma e chave de idempotência. Consulta os textos confirmados e retorna a proposta validada, a reserva em andamento ou um status recuperável. |
-| `POST /api/proposals/:proposalId/review` | Revisão de origem e IDs aceitos. Devolve revisão imutável com diff, preview e hash. |
-| `POST /api/proposals/:proposalId/approve` | ID da revisão exibida, hash e chave de idempotência. Registra aprovação e cria a versão em `pending`. |
+| `POST /api/proposals/:proposalId/review` | IDs aceitos e ID da última revisão vista, ou `null` para a primeira. O servidor reaplica apenas as mudanças selecionadas e devolve revisão imutável com preview e hash. |
+| `POST /api/proposals/:proposalId/approve` | ID da revisão exibida, hash e chave de idempotência. A sessão identifica quem aprovou e a transação reserva o número da versão em `pending`. |
 | `POST /api/versions/:versionId/render` | Executa uma tentativa com prazo explícito. Devolve o status. Pode ser repetido em caso de interrupção. |
 | `GET /api/versions/:versionId` e `GET /api/versions/:versionId/download/:format` | Status ou download autorizado de um artefato publicado. |
 

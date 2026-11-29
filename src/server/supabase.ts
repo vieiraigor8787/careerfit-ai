@@ -1,4 +1,5 @@
 import { createServerClient, type CookieMethodsServer, type CookieOptions } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 export function createSessionClient(cookieAdapter: CookieMethodsServer) {
@@ -35,4 +36,10 @@ export async function getSignedInUser() {
 
   const { data, error } = await supabase.auth.getUser();
   return error || data.user?.is_anonymous ? null : data.user;
+}
+
+export function getServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const secret = process.env.SUPABASE_SECRET_KEY?.trim();
+  return url && secret ? createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 }

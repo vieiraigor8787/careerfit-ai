@@ -28,6 +28,9 @@ export default async function JobsPage({ searchParams }: {
   const source = canonicalJobUrl(saved?.source_url) ?? "";
   const past = job && selected !== job.active_snapshot_id;
   const base = saved && !past ? await supabase.from("resume_bases").select("active_revision_id").maybeSingle() : null;
+  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id")
+    .eq("job_id", job.id).eq("job_snapshot_id", selected).eq("base_revision_id", base.data.active_revision_id)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
 
   return (
     <main className="intro account resume-page">
@@ -66,6 +69,7 @@ export default async function JobsPage({ searchParams }: {
             </section>
           ) : (
             <>
+              {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>Abrir última proposta salva</Link></p>}
               {job && selected && (base?.data?.active_revision_id ? (
                 <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
                   baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />

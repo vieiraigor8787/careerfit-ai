@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
+import { isRevisionId } from "../../../domain/resume";
 import type { ProposalPreview } from "../../../domain/proposal";
 
 const messages: Record<string, string> = {
@@ -24,6 +26,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ProposalPreview | null>(null);
+  const [proposalId, setProposalId] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
 
   async function generate() {
@@ -39,8 +42,9 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
       const result = await response.json();
       if (response.status === 202) {
         setPending(true);
-      } else if (response.ok && result.status === "ready") {
+      } else if (response.ok && result.status === "ready" && isRevisionId(result.proposalId)) {
         setPreview(result.preview);
+        setProposalId(result.proposalId);
       } else {
         if (["expired", "invalid_output", "generation_failed"].includes(result.status)) key.current = null;
         setError(messages[result.status] ?? "Não foi possível gerar a proposta. Tente novamente.");
@@ -83,6 +87,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
             <p>{change.section} · mover trecho da posição {change.before} para {change.after} entre os trechos analisados</p>
             <blockquote>{change.text}</blockquote>
           </li>)}</ul> : <p>Nenhuma mudança de ordem sugerida.</p>}
+          {proposalId && <Link className="button" href={`/painel/vagas/propostas/${proposalId}`}>Revisar proposta</Link>}
         </>
       )}
     </section>
