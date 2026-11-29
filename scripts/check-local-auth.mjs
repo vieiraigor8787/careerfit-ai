@@ -175,9 +175,17 @@ try {
     requirements: [{ id: "r1", priority: "unspecified", quote: revised.p_description, state: "gap", evidenceIds: [] }],
     changes: [],
   } };
+  const metrics = { outcome: "success", elapsedMs: 180, resolvedModel: "qwen/modelo-ficticio",
+    inputTokens: 120, outputTokens: 60, costUsd: 0.0001 };
+  const recorded = { ...complete, p_metrics: metrics };
   assert.ok((await first.client.rpc("complete_adaptation_proposal", complete)).error);
+  assert.ok((await first.client.rpc("record_adaptation_result", recorded)).error);
   assert.equal((await admin.rpc("complete_adaptation_proposal", { ...complete, p_output: {} })).error?.code, "22023");
-  const proposalId = requireSuccess(await admin.rpc("complete_adaptation_proposal", complete));
+  assert.equal((await admin.rpc("record_adaptation_result", { ...recorded, p_metrics: { ...metrics, rawText: "dado fictício" } })).error?.code, "22023");
+  const proposalId = requireSuccess(await admin.rpc("record_adaptation_result", recorded));
+  assert.equal(requireSuccess(await admin.rpc("record_adaptation_result", recorded)), proposalId);
+  assert.deepEqual(requireSuccess(await admin.from("operation_requests").select("generation_metrics").eq("id", requestId).single()).generation_metrics, metrics);
+  assert.ok((await first.client.from("operation_requests").select("generation_metrics").eq("id", requestId)).error);
   assert.equal(requireSuccess(await admin.rpc("complete_adaptation_proposal", complete)), proposalId);
   assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
   assert.equal(requireSuccess(await reserve({ ...proposal, p_language: "en" })).status, "conflict");
@@ -186,9 +194,11 @@ try {
 
   const failedProposal = { ...proposal, p_key: randomUUID() };
   const failedRequest = requireSuccess(await reserve(failedProposal));
-  assert.ifError((await admin.rpc("complete_adaptation_proposal", {
-    ...complete, p_request_id: failedRequest.requestId, p_output: null, p_failure: "invalid_output",
+  const failureMetrics = { ...metrics, outcome: "invalid_output" };
+  assert.ifError((await admin.rpc("record_adaptation_result", {
+    ...complete, p_request_id: failedRequest.requestId, p_output: null, p_failure: "invalid_output", p_metrics: failureMetrics,
   })).error);
+  assert.deepEqual(requireSuccess(await admin.from("operation_requests").select("generation_metrics").eq("id", failedRequest.requestId).single()).generation_metrics, failureMetrics);
   assert.equal(requireSuccess(await reserve(failedProposal)).status, "invalid_output");
   assert.equal(requireSuccess(await first.client.from("adaptation_proposals").select("id")).length, 1);
 
@@ -212,7 +222,7 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões de currículo, vagas, propostas e cotas verificados.");
+  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões, vagas, propostas, cotas e métricas verificados.");
 } finally {
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));

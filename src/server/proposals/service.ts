@@ -1,18 +1,29 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { groundExternalProposal } from "../../domain/evidence";
 import {
   prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, parseResumeContent } from "../../domain/resume";
-import type { AdaptationProvider } from "./provider";
+import { externalInputFits, prepareExternalInput } from "./openrouter";
+import { ProviderError, type AdaptationProvider, type ProviderUsage } from "./provider";
 
 export async function runProvider(input: ProposalInput, provider: AdaptationProvider) {
+  const started = performance.now();
+  const metrics = (outcome: string, usage?: ProviderUsage) => ({
+    outcome, elapsedMs: Math.round(performance.now() - started),
+    resolvedModel: usage?.resolvedModel ?? null, inputTokens: usage?.inputTokens ?? null,
+    outputTokens: usage?.outputTokens ?? null, costUsd: usage?.costUsd ?? null,
+  });
   try {
     const result = await provider.generate(input, { signal: AbortSignal.timeout(proposalLimits.seconds * 1000), schemaVersion: proposalSchemaVersion });
-    const output = validateProposal(result, input);
-    return output ? { output, failure: null } : { output: null, failure: "invalid_output" as const };
-  } catch {
-    return { output: null, failure: "generation_failed" as const };
+    const valid = validateProposal(result.content, input);
+    if (!valid) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
+    const output = provider.provider === "openrouter" ? groundExternalProposal(valid, input) : valid;
+    return { output, failure: null, metrics: metrics("success", result.usage) };
+  } catch (error) {
+    return { output: null, failure: "generation_failed" as const,
+      metrics: error instanceof ProviderError ? metrics(error.kind, error.usage) : metrics("upstream") };
   }
 }
 
@@ -28,13 +39,17 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   const base = parseResumeContent(revision.data.content_json);
   if (!base) return { status: "unavailable" };
   if (snapshot.data.description_text.length > proposalLimits.description) return { status: "too_long" };
-  const input = prepareProposalInput(base, snapshot.data.description_text, request.language);
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language);
+  const external = provider.provider === "openrouter";
+  const input = external ? prepareExternalInput(prepared, base) : prepared;
   if (!input.facts.length) return { status: "no_facts" };
+  if (!input.description) return { status: "no_description" };
+  if (external && !externalInputFits(input)) return { status: "input_budget" };
 
   const reservation = await writer.rpc("reserve_adaptation_proposal", {
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
-    p_prompt_version: proposalPromptVersion, p_schema_version: proposalSchemaVersion,
+    p_prompt_version: external ? "openrouter-v1" : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {
@@ -49,8 +64,8 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   }
 
   const result = await runProvider(input, provider);
-  const saved = await writer.rpc("complete_adaptation_proposal", {
-    p_user_id: userId, p_request_id: reservation.data.requestId, p_output: result.output, p_failure: result.failure,
+  const saved = await writer.rpc("record_adaptation_result", {
+    p_user_id: userId, p_request_id: reservation.data.requestId, p_output: result.output, p_failure: result.failure, p_metrics: result.metrics,
   });
   if (saved.error) return { status: "retry" };
   if (!result.output) return { status: result.failure };

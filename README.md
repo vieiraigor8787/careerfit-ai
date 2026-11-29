@@ -23,6 +23,8 @@ Em **Vagas**, cole a descrição ou leia um link do portal da cvortex na Sólide
 
 Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste** na vaga. A proposta mostra trechos em comum, lacunas e sugestões de ordem. Use `AI_PROVIDER=synthetic` ou deixe a configuração de provedor vazia. Para registrar propostas localmente, configure `SUPABASE_SECRET_KEY` no `.env.local` com a chave **Secret** do Supabase local. A chave é usada pelo servidor para gravar a saída validada e permanece fora das variáveis `NEXT_PUBLIC_*`.
 
+Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUTER_API_KEY` no ambiente do servidor. Com `AI_MODEL` vazio, o OpenRouter escolhe o modelo com `openrouter/auto` na faixa de custo baixa. Para fixar um modelo, defina seu identificador em `AI_MODEL`. A tela pede consentimento antes de cada envio. As propostas desta etapa sugerem a ordem de trechos existentes e mostram os requisitos faltantes.
+
 ### Testar o login em um ambiente isolado
 
 Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.

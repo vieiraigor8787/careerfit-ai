@@ -68,7 +68,7 @@ export default async function JobsPage({ searchParams }: {
             <>
               {job && selected && (base?.data?.active_revision_id ? (
                 <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
-                  baseRevisionId={base.data.active_revision_id} />
+                  baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
               ) : base?.error ? <p role="alert">Não foi possível carregar a revisão do currículo base.</p>
                 : <p><Link href="/painel/base">Confirme o currículo base</Link> para gerar a proposta.</p>)}
               <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}

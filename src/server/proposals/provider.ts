@@ -1,37 +1,34 @@
 import { proposalLimits, proposalSchemaVersion, type ProposalInput, type ProposalOutput } from "../../domain/proposal";
+import { requirementPhrase, searchableEvidence } from "../../domain/evidence";
 
 export interface AdaptationProvider {
   readonly provider: string;
   readonly model: string;
-  generate(input: ProposalInput, options: { signal: AbortSignal; schemaVersion: number }): Promise<unknown>;
+  generate(input: ProposalInput, options: { signal: AbortSignal; schemaVersion: number }): Promise<ProviderResult>;
 }
 
-function normalize(text: string): string {
-  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9+#.]+/g, " ").trim();
-}
+export type ProviderUsage = { resolvedModel: string | null; inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+export type ProviderResult = { content: unknown; usage?: ProviderUsage };
+export type ProviderFailure = "network" | "timeout" | "rate_limited" | "refused" | "incomplete" | "upstream";
 
-function evidencePhrase(quote: string): string {
-  return normalize(quote)
-    .replace(/^(?:requisito|desejavel|obrigatorio|required|preferred)\s+/, "")
-    .replace(/^(?:experiencia (?:em|com)|(?:conhecimento|familiaridade) (?:em|com)|experience (?:with|in)|knowledge of)\s+/, "")
-    .replace(/[. ]+$/g, "")
-    .replace(/\s+(?:desejavel|obrigatorio|required|preferred)$/, "");
+export class ProviderError extends Error {
+  constructor(readonly kind: ProviderFailure, readonly usage?: ProviderUsage) { super(kind); }
 }
 
 export const syntheticProvider: AdaptationProvider = {
   provider: "synthetic", model: "literal-v1",
   async generate(input, { signal }) {
     signal.throwIfAborted();
-    const facts = input.facts.map(fact => ({ ...fact, searchable: ` ${normalize(fact.text).replace(/[.]+(?= |$)/g, "")} ` }));
+    const facts = input.facts.map(fact => ({ ...fact, searchable: searchableEvidence(fact.text) }));
     const requirements: ProposalOutput["requirements"] = [];
     const quotes = new Set<string>();
     for (const part of input.description.split(/\n|(?<=\.)\s+/)) {
       const quote = part.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, "");
       if (!quote || quote.length > 500 || quotes.has(quote)) continue;
       quotes.add(quote);
-      const phrase = evidencePhrase(quote);
+      const phrase = requirementPhrase(quote);
       const evidenceIds = phrase.length >= 2 && !/^(requisitos?|qualificacoes|diferenciais|requirements|skills)$/.test(phrase)
-        ? facts.filter(fact => fact.searchable.includes(` ${phrase} `) && !/\b(nao|sem|not|no|never|without)\b/.test(fact.searchable))
+        ? facts.filter(fact => fact.searchable.includes(` ${phrase} `))
           .slice(0, 4).map(fact => fact.id) : [];
       requirements.push({
         id: `r${requirements.length + 1}`, quote, evidenceIds, state: evidenceIds.length ? "evidenced" : "gap",
@@ -52,11 +49,6 @@ export const syntheticProvider: AdaptationProvider = {
       promoted.add(fact.section);
       changes.push({ id: `c${changes.length + 1}`, operation: "promote_fact", factId: fact.id, requirementIds: links.map(item => item.id) });
     }
-    return { schemaVersion: proposalSchemaVersion, requirements, changes } satisfies ProposalOutput;
+    return { content: { schemaVersion: proposalSchemaVersion, requirements, changes } satisfies ProposalOutput };
   },
 };
-
-export function configuredProvider(selected: string | undefined): AdaptationProvider | null {
-  const name = selected?.trim();
-  return !name || name === syntheticProvider.provider ? syntheticProvider : null;
-}

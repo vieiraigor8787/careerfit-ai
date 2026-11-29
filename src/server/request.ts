@@ -12,7 +12,7 @@ export function isSameOriginRequest(request: Request): boolean {
   }
 }
 
-export async function readLimitedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+export async function readLimitedBody(request: Request | Response, maxBytes: number): Promise<Uint8Array | null> {
   if (Number(request.headers.get("content-length")) > maxBytes) return null;
   if (!request.body) return new Uint8Array();
 

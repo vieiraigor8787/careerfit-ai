@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseProposalRequest, prepareProposalInput, presentProposal, validateProposal } from "../src/domain/proposal";
 import { blankResume } from "../src/domain/resume";
-import { configuredProvider, syntheticProvider } from "../src/server/proposals/provider";
+import { configuredProvider } from "../src/server/proposals/config";
+import { syntheticProvider } from "../src/server/proposals/provider";
 import { runProvider } from "../src/server/proposals/service";
 
 const base = {
@@ -58,10 +59,10 @@ describe("proposta de adaptação", () => {
   });
 
   it("transforma resposta inválida e exceção em falhas sem conteúdo publicável", async () => {
-    const invalid = { ...syntheticProvider, generate: async () => ({ schemaVersion: 1, requirements: [], changes: [] }) };
+    const invalid = { ...syntheticProvider, generate: async () => ({ content: { schemaVersion: 1, requirements: [], changes: [] } }) };
     const failed = { ...syntheticProvider, generate: async () => { throw new Error("segredo fictício"); } };
-    await expect(runProvider(input, invalid)).resolves.toEqual({ output: null, failure: "invalid_output" });
-    await expect(runProvider(input, failed)).resolves.toEqual({ output: null, failure: "generation_failed" });
+    await expect(runProvider(input, invalid)).resolves.toMatchObject({ output: null, failure: "invalid_output" });
+    await expect(runProvider(input, failed)).resolves.toMatchObject({ output: null, failure: "generation_failed" });
   });
 
   it("usa o modo de teste quando a configuração está vazia e recusa provedor indisponível", () => {
