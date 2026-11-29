@@ -21,6 +21,8 @@ No painel, abra **Currículo base**. Importe PDF textual ou DOCX de até 5 MiB, 
 
 Em **Vagas**, cole a descrição ou leia um link do portal da cvortex na Sólides. Revise e confirme o texto para guardar uma versão. O histórico conserva as versões anteriores. A colagem funciona com a leitura de links desabilitada. Para habilitar a leitura em um ambiente Node.js com a saída de rede verificada, defina `JOB_URL_IMPORT_ENABLED=true`.
 
+Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste** na vaga. A proposta mostra trechos em comum, lacunas e sugestões de ordem. Use `AI_PROVIDER=synthetic` ou deixe a configuração de provedor vazia. Para registrar propostas localmente, configure `SUPABASE_SECRET_KEY` no `.env.local` com a chave **Secret** do Supabase local. A chave é usada pelo servidor para gravar a saída validada e permanece fora das variáveis `NEXT_PUBLIC_*`.
+
 ### Testar o login em um ambiente isolado
 
 Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.

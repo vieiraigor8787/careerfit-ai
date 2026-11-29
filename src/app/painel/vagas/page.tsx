@@ -5,6 +5,7 @@ import { canonicalJobUrl } from "../../../domain/job";
 import { isRevisionId } from "../../../domain/resume";
 import { getSessionClient } from "../../../server/supabase";
 import { JobEditor } from "./editor";
+import { ProposalPanel } from "./proposal";
 
 export default async function JobsPage({ searchParams }: {
   searchParams: Promise<{ vaga?: string; versao?: string; estado?: string }>;
@@ -26,6 +27,7 @@ export default async function JobsPage({ searchParams }: {
   const saved = revision?.data;
   const source = canonicalJobUrl(saved?.source_url) ?? "";
   const past = job && selected !== job.active_snapshot_id;
+  const base = saved && !past ? await supabase.from("resume_bases").select("active_revision_id").maybeSingle() : null;
 
   return (
     <main className="intro account resume-page">
@@ -63,9 +65,16 @@ export default async function JobsPage({ searchParams }: {
               <div className="resume-history">{saved.description_text}</div>
             </section>
           ) : (
-            <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
-              initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
-              initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
+            <>
+              {job && selected && (base?.data?.active_revision_id ? (
+                <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
+                  baseRevisionId={base.data.active_revision_id} />
+              ) : base?.error ? <p role="alert">Não foi possível carregar a revisão do currículo base.</p>
+                : <p><Link href="/painel/base">Confirme o currículo base</Link> para gerar a proposta.</p>)}
+              <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
+                initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
+                initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
+            </>
           )}
         </>
       )}

@@ -154,6 +154,49 @@ try {
   assert.equal(requireSuccess(await second.client.rpc("consume_job_import_attempt")), true);
   assert.ok((await anonymous.rpc("consume_job_import_attempt")).error);
 
+  assert.equal(requireSuccess(await first.client.rpc("activate_resume_revision", {
+    p_revision: confirmedId, p_expected_revision: saved.id,
+  })), true);
+  const proposal = {
+    p_user_id: first.user.id, p_job_id: job.p_job_id, p_snapshot_id: nextSnapshot, p_revision_id: confirmedId,
+    p_key: randomUUID(), p_language: "pt-BR", p_provider: "synthetic", p_model: "literal-v1",
+    p_prompt_version: "proposal-v1", p_schema_version: 1,
+  };
+  const reserve = (payload = proposal) => admin.rpc("reserve_adaptation_proposal", payload);
+  assert.ok((await first.client.rpc("reserve_adaptation_proposal", proposal)).error);
+  assert.ok((await anonymous.rpc("reserve_adaptation_proposal", proposal)).error);
+  assert.equal(requireSuccess(await reserve({ ...proposal, p_user_id: second.user.id })).status, "unavailable");
+  assert.equal(requireSuccess(await reserve({ ...proposal, p_snapshot_id: snapshot })).status, "conflict");
+  const concurrent = (await Promise.all([reserve(), reserve()])).map(requireSuccess);
+  assert.deepEqual(concurrent.map(result => result.status).sort(), ["pending", "reserved"]);
+  const requestId = concurrent.find(result => result.status === "reserved").requestId;
+  const complete = { p_user_id: first.user.id, p_request_id: requestId, p_failure: null, p_output: {
+    schemaVersion: 1,
+    requirements: [{ id: "r1", priority: "unspecified", quote: revised.p_description, state: "gap", evidenceIds: [] }],
+    changes: [],
+  } };
+  assert.ok((await first.client.rpc("complete_adaptation_proposal", complete)).error);
+  assert.equal((await admin.rpc("complete_adaptation_proposal", { ...complete, p_output: {} })).error?.code, "22023");
+  const proposalId = requireSuccess(await admin.rpc("complete_adaptation_proposal", complete));
+  assert.equal(requireSuccess(await admin.rpc("complete_adaptation_proposal", complete)), proposalId);
+  assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
+  assert.equal(requireSuccess(await reserve({ ...proposal, p_language: "en" })).status, "conflict");
+  assert.deepEqual(requireSuccess(await second.client.from("adaptation_proposals").select("id").eq("id", proposalId)), []);
+  assert.equal(requireSuccess(await first.client.from("adaptation_proposals").select("job_snapshot_id,base_revision_id").single()).base_revision_id, confirmedId);
+
+  const failedProposal = { ...proposal, p_key: randomUUID() };
+  const failedRequest = requireSuccess(await reserve(failedProposal));
+  assert.ifError((await admin.rpc("complete_adaptation_proposal", {
+    ...complete, p_request_id: failedRequest.requestId, p_output: null, p_failure: "invalid_output",
+  })).error);
+  assert.equal(requireSuccess(await reserve(failedProposal)).status, "invalid_output");
+  assert.equal(requireSuccess(await first.client.from("adaptation_proposals").select("id")).length, 1);
+
+  const proposalQuota = (await Promise.all(Array.from({ length: 9 }, () => reserve({ ...proposal, p_key: randomUUID() })))).map(requireSuccess);
+  assert.equal(proposalQuota.filter(result => result.status === "reserved").length, 8);
+  assert.equal(proposalQuota.filter(result => result.status === "limited").length, 1);
+  assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
+
   const bucket = "resume-originals";
   const key = `${first.user.id}/fixture.pdf`;
   requireSuccess(await admin.storage.from(bucket).upload(key, Buffer.from("%PDF-1.4\nFixture"), { contentType: "application/pdf" }));
@@ -169,7 +212,7 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões de currículo, vagas e cotas verificados.");
+  console.log("Supabase local: autenticação, isolamento, arquivos privados, revisões de currículo, vagas, propostas e cotas verificados.");
 } finally {
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));

@@ -4,6 +4,8 @@
 
 D05 concluída com testes Vitest, banco local limpo e a jornada HTTP no build de produção. A leitura da página pública de referência da Sólides, a colagem, o histórico e o isolamento entre contas passaram. A D06 liga a versão confirmada ao serviço de propostas. A leitura de URL no host do piloto depende da verificação do runtime e da saída de rede.
 
+D06 concluída com o adaptador sintético e a proposta de teste. A suíte Vitest, a integração no Supabase local e o teste HTTP verificam evidência, lacuna, mudança de ordem, reservas concorrentes e reaproveitamento de pedidos. O OpenRouter entra na D07.
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

@@ -30,8 +30,8 @@ flowchart LR
 | `POST /api/base/import` | PDF ou DOCX. Devolve uma prévia de texto para revisão. Se a extração falhar, o editor permite colagem. |
 | Ações de servidor em `/painel/base` | Confirmam os campos revisados ou ativam uma revisão existente com duas RPCs em Postgres. |
 | `POST /api/jobs/import` | Lê uma URL pública suportada e devolve uma prévia editável. Em caso de falha, a pessoa pode colar a descrição. |
-| Ação de servidor em `/painel/vagas` | Cria a vaga e o primeiro snapshot ou acrescenta uma versão mediante confirmação. D06 deve receber o ID da versão confirmada e consultar o texto persistido. |
-| `POST /api/jobs/:jobId/proposals` | Snapshot, revisão ativa, idioma e chave de idempotência. Devolve proposta validada ou erro recuperável com ID de rastreio. |
+| Ação de servidor em `/painel/vagas` | Cria a vaga e o primeiro snapshot ou acrescenta uma versão mediante confirmação. |
+| `POST /api/jobs/:jobId/proposals` | IDs do snapshot e da revisão, idioma e chave de idempotência. Consulta os textos confirmados e retorna a proposta validada, a reserva em andamento ou um status recuperável. |
 | `POST /api/proposals/:proposalId/review` | Revisão de origem e IDs aceitos. Devolve revisão imutável com diff, preview e hash. |
 | `POST /api/proposals/:proposalId/approve` | ID da revisão exibida, hash e chave de idempotência. Registra aprovação e cria a versão em `pending`. |
 | `POST /api/versions/:versionId/render` | Executa uma tentativa com prazo explícito. Devolve o status. Pode ser repetido em caso de interrupção. |
