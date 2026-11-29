@@ -25,7 +25,13 @@ Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste*
 
 Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUTER_API_KEY` no ambiente do servidor. Com `AI_MODEL` vazio, o OpenRouter escolhe o modelo com `openrouter/auto` na faixa de custo baixa. Para fixar um modelo, defina seu identificador em `AI_MODEL`. A tela pede consentimento antes de cada envio. As propostas desta etapa sugerem a ordem de trechos existentes e mostram os requisitos faltantes.
 
-Em **Revisar proposta**, marque as sugestões que quer aceitar e salve para conferir o preview. A aprovação congela o conteúdo exibido e reserva o número da versão. Na D08, a versão fica com os arquivos aguardando geração. A exportação para PDF e Word entra na D09.
+Em **Revisar proposta**, marque as sugestões que quer aceitar e salve para conferir o preview. A aprovação congela o conteúdo exibido, reserva o número da versão e inicia a geração. Quando os dois arquivos estiverem prontos, **Baixar PDF** e **Baixar Word** aparecem na revisão. Se a geração falhar, **Tentar novamente** usa a mesma versão.
+
+Para gerar PDFs em Node.js local, instale o Chromium headless que acompanha a versão do Playwright no projeto.
+
+```sh
+npx playwright install chromium --only-shell
+```
 
 ### Testar o login em um ambiente isolado
 

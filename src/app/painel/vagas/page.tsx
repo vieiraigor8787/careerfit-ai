@@ -16,7 +16,7 @@ export default async function JobsPage({ searchParams }: {
   if (error || !data.user || data.user.is_anonymous) redirect("/login");
 
   const { vaga, versao, estado } = await searchParams;
-  const jobs = await supabase.from("jobs").select("id, title, company, active_snapshot_id").order("updated_at", { ascending: false });
+  const jobs = await supabase.from("jobs").select("id, title, company, active_snapshot_id, current_version_id").order("updated_at", { ascending: false });
   const job = jobs.data?.find(item => item.id === vaga);
   const revisions = job ? await supabase.from("job_snapshots").select("id, snapshot_number").eq("job_id", job.id)
     .order("snapshot_number", { ascending: false }) : null;
@@ -69,6 +69,10 @@ export default async function JobsPage({ searchParams }: {
             </section>
           ) : (
             <>
+              {job?.current_version_id && <p>
+                <Link href={`/api/versions/${job.current_version_id}/download/pdf`} prefetch={false}>PDF da versão atual</Link>
+                {" · "}<Link href={`/api/versions/${job.current_version_id}/download/docx`} prefetch={false}>Word da versão atual</Link>
+              </p>}
               {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>Abrir última proposta salva</Link></p>}
               {job && selected && (base?.data?.active_revision_id ? (
                 <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}

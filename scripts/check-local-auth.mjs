@@ -33,6 +33,7 @@ const testId = randomBytes(6).toString("hex");
 const password = randomBytes(24).toString("base64url");
 const created = [];
 let stagedObject;
+const exportPaths = [];
 
 function requireSuccess({ data, error }) {
   assert.equal(error?.code ?? error?.name, undefined, "Uma operação esperada falhou.");
@@ -251,6 +252,39 @@ try {
   assert.ok((await first.client.from("resume_versions").update({ render_status: "ready" }).eq("id", version.id)).error);
   assert.equal(requireSuccess(await first.client.from("jobs").select("last_version_number").single()).last_version_number, 1);
 
+  const claimRender = (versionId, userId = first.user.id) => admin.rpc("claim_resume_render", { p_user_id: userId, p_version_id: versionId });
+  const currentVersion = async () => requireSuccess(await first.client.from("jobs").select("current_version_id").single()).current_version_id;
+  const exportBucket = admin.storage.from("resume-versions");
+  const files = {
+    pdf: { body: Buffer.from("%PDF-1.4\nArquivo fictício"), type: "application/pdf" },
+    docx: { body: Buffer.from("PK\x03\x04Arquivo fictício"), type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  };
+  const exportHash = (format) => createHash("sha256").update(files[format].body).digest("hex");
+  const attemptArgs = (versionId, attemptId) => ({ p_user_id: first.user.id, p_version_id: versionId, p_attempt_id: attemptId });
+  const uploadArtifact = async (versionId, attemptId, format) => {
+    const key = `${first.user.id}/versions/${versionId}/${attemptId}/${format}`;
+    requireSuccess(await exportBucket.upload(key, files[format].body, { contentType: files[format].type, upsert: false }));
+    exportPaths.push(key);
+    return key;
+  };
+  const publish = (versionId, attemptId) => admin.rpc("publish_resume_render", { ...attemptArgs(versionId, attemptId),
+    p_pdf_sha: exportHash("pdf"), p_pdf_bytes: files.pdf.body.length, p_docx_sha: exportHash("docx"), p_docx_bytes: files.docx.body.length });
+  assert.equal(await currentVersion(), null);
+  assert.ok((await first.client.rpc("claim_resume_render", { p_user_id: first.user.id, p_version_id: version.id })).error);
+  assert.equal(requireSuccess(await claimRender(version.id, second.user.id)).status, "unavailable");
+  const initialExport = requireSuccess(await claimRender(version.id));
+  assert.equal(initialExport.status, "claimed");
+  const originalPdf = await uploadArtifact(version.id, initialExport.attemptId, "pdf");
+  await uploadArtifact(version.id, initialExport.attemptId, "docx");
+  assert.equal(requireSuccess(await publish(version.id, initialExport.attemptId)), true);
+  assert.equal(await currentVersion(), version.id);
+  assert.equal(requireSuccess(await claimRender(version.id)).status, "ready");
+  assert.deepEqual(requireSuccess(await second.client.from("resume_artifacts").select("format").eq("version_id", version.id)), []);
+  assert.ok((await anonymous.from("resume_artifacts").select("format")).error);
+  for (const client of [first.client, second.client, anonymous]) {
+    assert.ok((await client.storage.from("resume-versions").download(originalPdf)).error);
+  }
+
   const secondProposal = requireSuccess(await reserve({ ...proposal, p_key: randomUUID() }));
   const nextProposalId = requireSuccess(await admin.rpc("complete_adaptation_proposal", { ...complete, p_request_id: secondProposal.requestId }));
   const nextDraft = requireSuccess(await saveReview({ ...reviewArgs, p_proposal_id: nextProposalId }));
@@ -262,8 +296,36 @@ try {
   assert.deepEqual(requireSuccess(await approve()), approved[0]);
 
   const active = requireSuccess(await first.client.from("jobs").select("active_snapshot_id").single()).active_snapshot_id;
-  const proposalQuota = (await Promise.all(Array.from({ length: 8 }, () => reserve({ ...proposal, p_key: randomUUID(), p_snapshot_id: active })))).map(requireSuccess);
-  assert.equal(proposalQuota.filter(result => result.status === "reserved").length, 7);
+  const newReservation = requireSuccess(await reserve({ ...proposal, p_key: randomUUID(), p_snapshot_id: active }));
+  const newProposalId = requireSuccess(await admin.rpc("complete_adaptation_proposal", { ...complete, p_request_id: newReservation.requestId,
+    p_output: { schemaVersion: 1, requirements: [{ id: "r1", priority: "unspecified", quote: "Vaga atualizada novamente", state: "gap", evidenceIds: [] }], changes: [] } }));
+  const newDraft = requireSuccess(await saveReview({ ...reviewArgs, p_proposal_id: newProposalId }));
+  const newReview = requireSuccess(await first.client.from("proposal_reviews").select("review_hash").eq("id", newDraft.reviewId).single());
+  const newApproval = requireSuccess(await approve({
+    p_proposal_id: newProposalId, p_review_id: newDraft.reviewId, p_review_hash: newReview.review_hash, p_key: randomUUID(),
+  }));
+  const versionId = newApproval.versionId;
+  const competingClaims = (await Promise.all([claimRender(versionId), claimRender(versionId)])).map(requireSuccess);
+  assert.deepEqual(competingClaims.map(claim => claim.status).sort(), ["claimed", "rendering"]);
+  const interrupted = competingClaims.find(claim => claim.status === "claimed");
+  await uploadArtifact(versionId, interrupted.attemptId, "pdf");
+  assert.equal(requireSuccess(await publish(versionId, interrupted.attemptId)), false);
+  assert.equal(requireSuccess(await admin.rpc("fail_resume_render", { ...attemptArgs(versionId, interrupted.attemptId), p_failure: "upload_failed" })), true);
+  assert.equal(await currentVersion(), version.id);
+  assert.deepEqual(requireSuccess(await first.client.from("resume_artifacts").select("id:version_id").eq("version_id", versionId)), []);
+  const retried = requireSuccess(await claimRender(versionId));
+  assert.equal(retried.status, "claimed");
+  assert.notEqual(retried.attemptId, interrupted.attemptId);
+  assert.equal(requireSuccess(await publish(versionId, interrupted.attemptId)), false);
+  await uploadArtifact(versionId, retried.attemptId, "pdf");
+  await uploadArtifact(versionId, retried.attemptId, "docx");
+  assert.equal(requireSuccess(await publish(versionId, retried.attemptId)), true);
+  assert.equal(await currentVersion(), versionId);
+  const preserved = requireSuccess(await first.client.from("resume_artifacts").select("object_key,sha256").eq("version_id", version.id).eq("format", "pdf").single());
+  assert.deepEqual(preserved, { object_key: originalPdf, sha256: exportHash("pdf") });
+
+  const proposalQuota = (await Promise.all(Array.from({ length: 7 }, () => reserve({ ...proposal, p_key: randomUUID(), p_snapshot_id: active })))).map(requireSuccess);
+  assert.equal(proposalQuota.filter(result => result.status === "reserved").length, 6);
   assert.equal(proposalQuota.filter(result => result.status === "limited").length, 1);
   assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
 
@@ -282,8 +344,9 @@ try {
   const revoked = await first.client.auth.refreshSession({ refresh_token: first.session.refresh_token });
   assert.ok(revoked.error);
   assert.equal(requireSuccess(await second.client.auth.getUser()).user.id, second.user.id);
-  console.log("Supabase local: autenticação, isolamento, arquivos privados, propostas, cotas, métricas, revisões e aprovações verificados.");
+  console.log("Supabase local: autenticação, isolamento, propostas, revisões, aprovações, artefatos privados e retentativas verificados.");
 } finally {
+  if (exportPaths.length) requireSuccess(await admin.storage.from("resume-versions").remove(exportPaths));
   if (stagedObject) requireSuccess(await admin.storage.from(stagedObject.bucket).remove([stagedObject.key]));
   for (const userId of created.reverse()) requireSuccess(await admin.auth.admin.deleteUser(userId));
 }

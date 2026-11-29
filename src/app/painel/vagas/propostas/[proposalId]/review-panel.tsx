@@ -16,6 +16,8 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
   const [version, setVersion] = useState(initialVersion);
   const [busy, setBusy] = useState<Operation | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [rendering, setRendering] = useState(false);
+  const [renderError, setRenderError] = useState("");
   const key = useRef<string | null>(null);
   const savedIds = review?.acceptedIds ?? [];
   const clean = Boolean(review && acceptedIds.length === savedIds.length && acceptedIds.every(id => savedIds.includes(id)));
@@ -24,6 +26,21 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
   function toggle(id: string, checked: boolean) {
     setAcceptedIds(current => checked ? [...current, id] : current.filter(item => item !== id));
     setFeedback("");
+  }
+
+  async function prepareFiles(target: ApprovedVersion) {
+    setRendering(true);
+    setRenderError("");
+    try {
+      const response = await fetch(`/api/versions/${target.id}/render`, { method: "POST" });
+      const result = await response.json();
+      if (response.ok && result.status === "ok" && result.version) setVersion(result.version);
+      else setRenderError("Não foi possível preparar os arquivos. Tente novamente.");
+    } catch {
+      setRenderError("Não foi possível consultar a geração. Tente novamente.");
+    } finally {
+      setRendering(false);
+    }
   }
 
   async function mutate(operation: Operation) {
@@ -43,6 +60,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
         key.current = null;
       } else if (response.ok && result.status === "approved") {
         setVersion(result.version);
+        await prepareFiles(result.version);
       } else {
         setFeedback(response.status === 409 ? "A base, a vaga ou a revisão mudou. Recarregue a página para conferir o estado atual."
           : "Não foi possível concluir a operação. Tente de novo.");
@@ -91,7 +109,19 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
             </section>
           ))}
         </div>
-        {version ? <p role="status">Versão {version.number} aprovada. {version.status === "pending" && "PDF e Word aguardam geração."}</p> : !stale && (
+        {version ? <>
+          <p role="status">Versão {version.number} aprovada. {rendering ? "Gerando os arquivos…" :
+            version.status === "ready" ? "PDF e Word prontos para download." :
+              version.status === "rendering" ? "Geração em andamento." :
+                version.status === "failed" ? "A geração falhou. Você pode tentar novamente." : "PDF e Word aguardam geração."}</p>
+          {version.status === "ready" ? <p>
+            <a className="button" href={`/api/versions/${version.id}/download/pdf`}>Baixar PDF</a>
+            {" "}<a className="button" href={`/api/versions/${version.id}/download/docx`}>Baixar Word</a>
+          </p> : <button className="button" type="button" disabled={rendering} onClick={() => void prepareFiles(version)}>
+            {version.status === "rendering" ? "Verificar geração" : version.status === "failed" ? "Tentar novamente" : "Gerar PDF e Word"}
+          </button>}
+          {renderError && <p role="alert">{renderError}</p>}
+        </> : !stale && (
           <button className="button" type="button" disabled={!clean || Boolean(busy)} onClick={() => void mutate("approve")}>
             {busy === "approve" ? "Aprovando…" : "Aprovar esta revisão"}
           </button>

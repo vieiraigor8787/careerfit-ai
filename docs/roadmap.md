@@ -8,7 +8,9 @@ D06 concluída com o adaptador sintético e a proposta de teste. A suíte Vitest
 
 D07 conecta o OpenRouter e valida evidências e métricas no servidor. A integração local e o transporte simulado cobrem consentimento, lacunas, evidência transferível, saída estruturada e métricas. Em 29 de novembro de 2026, o smoke externo com dados fictícios e teto zero recebeu HTTP 404. O catálogo da conta não apresentou endpoint gratuito com saída estruturada e ZDR. O smoke com inferência bem-sucedida fica pendente de um endpoint elegível e de autorização para usar créditos, se necessário.
 
-D08 concluída com Vitest, integração no Supabase local, teste HTTP e aceite parcial no Playwright. A aprovação fixa o preview pelo hash e reserva uma versão em `pending`. A D09 gera e publica PDF e Word.
+D08 concluída com Vitest, integração no Supabase local, teste HTTP e aceite parcial no Playwright. A aprovação fixa o preview pelo hash e reserva uma versão em `pending`.
+
+D09 concluída com geração e download de PDF e Word no template ATS. O Playwright confirmou a geração após a aprovação. A extração de texto dos dois formatos preservou o preview em currículos de uma ou várias páginas. A integração no Supabase local confirmou que uma falha parcial mantém a versão atual e permite nova tentativa na mesma versão aprovada.
 
 ## Primeira publicação
 
