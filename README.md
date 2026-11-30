@@ -65,6 +65,9 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | [Testes](docs/testing.md) | Fixtures, casos críticos, CI e critérios de lançamento |
 | [Deploy e custos](docs/deployment-costs.md) | Verificação oficial, decisão de runtime e orçamento |
 | [Preview Docker e Render](docs/preview.md) | Configuração do ambiente de teste e verificação hospedada |
+| [Demo de portfólio](docs/demo.md) | Base fictícia, duas adaptações, aprovação e histórico |
+| [Aceite do piloto](docs/aceite.md) | Evidências de RF01–RF09 e revisão das duas pessoas |
+| [Operação](docs/operacao.md) | Deploy, diagnóstico, recuperação, rotação de chaves e exclusão |
 | [Validação de runtime](docs/runtime-validation.md) | Testes do app em Linux e Cloudflare Workers, com decisão para o piloto |
 | [Roadmap por entregas](docs/roadmap.md) | Tarefas para o Codex, dependências e condições para publicar |
 

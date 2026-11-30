@@ -24,6 +24,8 @@ D13 concluiu a jornada local em português e inglês com o seletor de idioma, os
 
 A D14 publicou o preview no Render Free e verificou sessão HTTPS, duas contas isoladas, aprovação parcial, importação, dois formatos, histórico e duas renderizações simultâneas. O [procedimento de preview](preview.md) registra configuração, uso, tempos e verificações residuais.
 
+A D15 reúne a [demo de portfólio](demo.md), a [matriz RF01–RF09](aceite.md) e o [guia operacional](operacao.md). O aceite das duas pessoas e a autorização de uso de dados reais continuam pendentes.
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.
