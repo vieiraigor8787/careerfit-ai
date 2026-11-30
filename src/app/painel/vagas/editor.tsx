@@ -4,13 +4,12 @@ import { useActionState, useRef, useState } from "react";
 import { jobLimits, type JobContent } from "../../../domain/job";
 import { confirmJob } from "./actions";
 
-export function JobEditor({ job, active, initial, initialSource, importedSource }: {
-  job: string; active: string; initial: JobContent; initialSource: string; importedSource: string;
+export function JobEditor({ job, active, initial, initialSource, importedSource, canImport }: {
+  job: string; active: string; initial: JobContent; initialSource: string; importedSource: string; canImport: boolean;
 }) {
   const [content, setContent] = useState(initial);
   const [source, setSource] = useState(initialSource);
   const [imported, setImported] = useState(importedSource);
-  const [confirmed, setConfirmed] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, action, submitting] = useActionState(confirmJob, null);
@@ -18,7 +17,6 @@ export function JobEditor({ job, active, initial, initialSource, importedSource 
 
   function edit(field: keyof JobContent, value: string) {
     setContent(previous => ({ ...previous, [field]: value }));
-    setConfirmed(false);
   }
 
   async function importFromUrl() {
@@ -33,8 +31,7 @@ export function JobEditor({ job, active, initial, initialSource, importedSource 
         setContent(result.content);
         setSource(result.sourceUrl);
         setImported(result.sourceUrl);
-        setConfirmed(false);
-        setFeedback("Descrição preenchida. Revise o texto antes de confirmar.");
+        setFeedback("Descrição preenchida. Confira o texto abaixo.");
       } else {
         setFeedback(result.status === "limited" ? "Limite de leituras atingido. Cole a descrição ou tente em um minuto."
           : result.status === "unsupported" ? "A leitura aceita o portal da cvortex na Sólides. Cole a descrição desta vaga."
@@ -55,38 +52,36 @@ export function JobEditor({ job, active, initial, initialSource, importedSource 
       <input type="hidden" name="importedSource" value={imported} />
       <fieldset disabled={submitting || busy}>
         <label className="resume-field">
-          Link da vaga (opcional)
-          <input name="source" type="text" inputMode="url" maxLength={jobLimits.url} value={source}
-            onChange={event => { setSource(event.target.value); setImported(""); setConfirmed(false); }} />
-        </label>
-        <button className="button" type="button" disabled={!source.trim()} onClick={importFromUrl}>
-          {busy ? "Lendo vaga…" : "Preencher pelo link"}
-        </button>
-        {feedback && <p role="status">{feedback}</p>}
-        <label className="resume-field">
-          Título da vaga
-          <input name="title" required maxLength={jobLimits.title} value={content.title}
-            onChange={event => edit("title", event.target.value)} />
-        </label>
-        <label className="resume-field">
-          Empresa (opcional)
-          <input name="company" maxLength={jobLimits.company} value={content.company}
-            onChange={event => edit("company", event.target.value)} />
-        </label>
-        <label className="resume-field">
-          Descrição da vaga
-          <textarea ref={description} name="description" rows={12} required maxLength={jobLimits.description}
+          {active ? "Descrição da vaga" : "Cole o texto do anúncio"}
+          <textarea ref={description} name="description" rows={8} required maxLength={jobLimits.description}
             value={content.description} onChange={event => edit("description", event.target.value)} />
         </label>
-        <label className="resume-confirm">
-          <input type="checkbox" name="confirmed" value="yes" required checked={confirmed}
-            onChange={event => setConfirmed(event.target.checked)} />
-          Conferi o título e a descrição desta versão.
-        </label>
+        <details className="flow-secondary" open={active ? true : undefined}>
+          <summary>Título, empresa e link da vaga</summary>
+          <label className="resume-field">
+            Título (opcional)
+            <input name="title" maxLength={jobLimits.title} value={content.title}
+              onChange={event => edit("title", event.target.value)} />
+          </label>
+          <label className="resume-field">
+            Empresa (opcional)
+            <input name="company" maxLength={jobLimits.company} value={content.company}
+              onChange={event => edit("company", event.target.value)} />
+          </label>
+          <label className="resume-field">
+            Link da vaga (opcional)
+            <input name="source" type="text" inputMode="url" maxLength={jobLimits.url} value={source}
+              onChange={event => { setSource(event.target.value); setImported(""); }} />
+          </label>
+          {canImport && <button className="flow-quiet-button" type="button" disabled={!source.trim()} onClick={importFromUrl}>
+            {busy ? "Lendo vaga…" : "Preencher pelo link"}
+          </button>}
+          {feedback && <p role="status">{feedback}</p>}
+        </details>
       </fieldset>
       {error && <p role="alert">{error}</p>}
       <button className="button" disabled={submitting || busy} type="submit">
-        {submitting ? "Salvando…" : "Confirmar descrição"}
+        {submitting ? "Salvando…" : active ? "Salvar descrição atualizada" : "Salvar vaga e continuar"}
       </button>
     </form>
   );

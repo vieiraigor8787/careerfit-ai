@@ -1,4 +1,4 @@
-import { externalProposalSchemaVersion, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
+import { externalProposalSchemaVersion, importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
 
 const changeId = /^c[1-9]\d?$/;
@@ -44,7 +44,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     if (!target) return null;
     if (change.operation === "include_imported_fact") {
       if (!target.fromImport || imported) return null;
-      imported = { section: target.section, text: target.text };
+      imported = { section: target.section, text: importedFactText(change, target, input, output.requirements) };
       continue;
     }
     if (target.fromImport) return null;

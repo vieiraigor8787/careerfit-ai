@@ -82,10 +82,16 @@ export function addTextChanges(output: ProposalOutput, input: ProposalInput): Pr
   }
   if (changes.length < proposalLimits.changes && !changes.some(change => change.operation === "include_imported_fact")) {
     const onlyImported = requirements.find(item => item.evidenceIds.length && item.evidenceIds.every(id => facts.get(id)?.fromImport));
+    const relatedExample = !onlyImported && requirements.find(item => item.relatedEvidenceIds?.some(id =>
+      id.startsWith("example:") && facts.has(id)));
     const id = Array.from({ length: proposalLimits.changes }, (_, index) => `c${index + 1}`).find(candidate => !changes.some(change => change.id === candidate));
     if (onlyImported && id) changes.push({
       id, operation: "include_imported_fact", factId: onlyImported.evidenceIds[0], requirementIds: [onlyImported.id],
     });
+    if (relatedExample && id) {
+      const factId = relatedExample.relatedEvidenceIds?.find(candidate => candidate.startsWith("example:") && facts.has(candidate));
+      if (factId) changes.push({ id, operation: "include_imported_fact", factId, requirementIds: [relatedExample.id] });
+    }
   }
   return { ...output, changes };
 }

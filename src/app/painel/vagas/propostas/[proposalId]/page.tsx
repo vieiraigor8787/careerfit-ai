@@ -16,7 +16,7 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
   const material = await getReviewMaterial(db, proposalId);
   if (material.status === "unavailable") notFound();
   if (material.status !== "ready") return (
-    <main className="intro account resume-page"><Link href="/painel/vagas">Vagas</Link><h1>Revisão da proposta</h1>
+    <main className="intro account resume-page flow-page"><Link href="/painel/vagas">Vagas</Link><h1>Confira seu currículo</h1>
       <p role="alert">Não foi possível carregar a proposta. Tente de novo.</p></main>
   );
   const { proposal } = material;
@@ -37,15 +37,18 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
     .find(item => item.id === change.id)?.requirementIds.flatMap(id => preview.requirements.find(item => item.id === id)?.quote ?? []) ?? [] }));
 
   return (
-    <main className="intro account resume-page">
+    <main className="intro account resume-page flow-page">
       <Link className="brand" href={`/painel/vagas?vaga=${proposal.job_id}`}>Voltar à vaga</Link>
-      <h1>Revisão da proposta</h1>
+      <h1>Confira seu currículo</h1>
       <p className="description">{material.jobTitle}</p>
-      {material.organizedImport && <p>Os campos preenchidos na base têm prioridade sobre as seções repetidas na cópia importada. Confira o preview antes de aprovar.</p>}
       {failed ? <p role="alert">Não foi possível carregar a revisão. Tente de novo.</p> : (
         <ReviewPanel proposalId={proposalId} choices={choices} requirements={preview.requirements}
-          initial={initial} initialVersion={version} stale={stale} language={material.input.language} synthetic={proposal.provider === "synthetic"} />
+          base={material.base} input={material.input} output={material.output}
+          initial={initial} initialVersion={version} stale={stale} synthetic={proposal.provider === "synthetic"} />
       )}
+      {!version && <p className="flow-secondary">
+        <Link href={"/painel/base?voltar=" + proposal.job_id}>Adicionar uma experiência à base</Link>
+      </p>}
     </main>
   );
 }

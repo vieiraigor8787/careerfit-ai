@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isResumeTemplate } from "../../domain/export";
-import { prepareProposalInput, validateProposal } from "../../domain/proposal";
-import { isRevisionId, organizeImportedCopy, parseResumeContent } from "../../domain/resume";
+import { prepareProposalInput, proposalPromptVersion, validateProposal } from "../../domain/proposal";
+import { isRevisionId, organizeImportedCopy, parseResumeContent, parseResumeExamples } from "../../domain/resume";
 import { isReviewHash, parseAcceptedIds, readReviewContent, type ApprovedVersion, type SavedReview } from "../../domain/review";
 import { isSameOriginRequest, readLimitedBody } from "../request";
 import { getSessionClient } from "../supabase";
@@ -9,7 +9,7 @@ import { openRouterPromptVersion, prepareExternalInput } from "./openrouter";
 
 export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
-const organizedBaseVersions = new Set(["proposal-v3", "openrouter-v6", openRouterPromptVersion]);
+const organizedBaseVersions = new Set(["proposal-v3", proposalPromptVersion, "openrouter-v6", "openrouter-v7", openRouterPromptVersion]);
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
   if (!data) return null;
@@ -46,8 +46,10 @@ export async function getReviewMaterial(db: SupabaseClient, proposalId: string) 
   const { content: base, importedEvidence } = organizedBaseVersions.has(proposal.prompt_version) ? organizeImportedCopy(savedBase)
     : { content: savedBase, importedEvidence: [] };
 
-  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence);
-  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, proposal.prompt_version === openRouterPromptVersion) : prepared;
+  const examples = proposal.prompt_version === openRouterPromptVersion || proposal.prompt_version === proposalPromptVersion
+    ? parseResumeExamples(revision.data?.content_json?.examples) : "";
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence, examples);
+  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, ["openrouter-v7", openRouterPromptVersion].includes(proposal.prompt_version)) : prepared;
   const output = validateProposal(proposal.output_json, input);
   if (!output) return { status: "unavailable" as const };
   return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, organizedImport: base !== savedBase };

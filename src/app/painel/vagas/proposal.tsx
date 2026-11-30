@@ -2,10 +2,9 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { isRevisionId } from "../../../domain/resume";
-import type { ProposalLanguage, ProposalPreview } from "../../../domain/proposal";
-import { ChangeDetails } from "./change-details";
-import { RequirementDetails } from "./requirement-details";
+import type { ProposalLanguage } from "../../../domain/proposal";
 
 const messages: Record<string, string> = {
   unconfigured: "Confira a configuração do provedor e a chave do servidor Supabase.",
@@ -24,11 +23,11 @@ const messages: Record<string, string> = {
 export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
   jobId: string; snapshotId: string; baseRevisionId: string; external: boolean;
 }) {
+  const router = useRouter();
   const key = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<ProposalPreview | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [language, setLanguage] = useState<ProposalLanguage>("pt-BR");
@@ -47,8 +46,8 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
       if (response.status === 202) {
         setPending(true);
       } else if (response.ok && result.status === "ready" && isRevisionId(result.proposalId)) {
-        setPreview(result.preview);
         setProposalId(result.proposalId);
+        router.push("/painel/vagas/propostas/" + result.proposalId);
       } else {
         if (["expired", "invalid_output", "generation_failed"].includes(result.status)) key.current = null;
         setError(messages[result.status] ?? "Não foi possível gerar a proposta. Tente novamente.");
@@ -60,54 +59,39 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
     }
   }
 
-  function startAgain() {
-    key.current = null;
-    setPreview(null);
-    setProposalId(null);
-    setConsent(false);
-  }
-
   return (
-    <section className="resume-section" aria-labelledby="proposal-heading">
-      <h2 id="proposal-heading">Adaptação do currículo</h2>
-      {!external && <p>Modo de teste. Confere termos e trechos literais da base. Resultados inconclusivos precisam de revisão.</p>}
-      {!preview && <>
-        <label className="resume-field" htmlFor="document-language">Idioma do documento
-          <select id="document-language" value={language} disabled={busy || pending} aria-describedby="document-language-help"
-            onChange={event => {
-              key.current = null;
-              setError("");
-              setLanguage(event.target.value === "en" ? "en" : "pt-BR");
-            }}>
-            <option value="pt-BR">Português (Brasil)</option>
-            <option value="en">Inglês</option>
-          </select>
-        </label>
-        <p id="document-language-help">Use a base confirmada no idioma escolhido. Os textos da base mantêm o idioma de origem.</p>
-      </>}
-      {external && !preview && <label className="resume-confirm">
-        <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
+    <section className="resume-section flow-card" aria-labelledby="proposal-heading">
+      <h2 id="proposal-heading">Seu currículo para esta vaga</h2>
+      <p>Vamos destacar as experiências que respondem ao anúncio. Você confere o currículo antes de gerar os arquivos.</p>
+      {external && !proposalId && <label className="resume-confirm">
+        <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy || pending} />
         Autorizo o envio ao OpenRouter dos trechos profissionais do currículo e da descrição da vaga.
       </label>}
-      {!preview && <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
-        {busy ? "Gerando…" : pending ? "Consultar proposta" : "Gerar adaptação para esta vaga"}
-      </button>}
-      {error && <p role="alert">{error}</p>}
-      {pending && <p role="status">Proposta em andamento.</p>}
-      {preview && (
+      {proposalId ? (
+        <Link className="button" href={"/painel/vagas/propostas/" + proposalId}>Abrir rascunho do currículo</Link>
+      ) : (
         <>
-          <h3>Alterações sugeridas</h3>
-          {preview.changes.length ? <ul className="review-choices">{preview.changes.map(change => <li key={change.id}>
-            <h4>{change.section}</h4>
-            <ChangeDetails change={change} />
-          </li>)}</ul> : <p>Nenhuma alteração sustentada pela base. Confira os requisitos e as lacunas.</p>}
-          <RequirementDetails requirements={preview.requirements} synthetic={!external} />
-          {proposalId && <Link className="button" href={`/painel/vagas/propostas/${proposalId}`}>
-            {preview.changes.length ? "Revisar proposta" : "Revisar currículo sem alterações"}
-          </Link>}
-          <p><button type="button" onClick={startAgain}>Gerar outra proposta</button></p>
+          <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
+            {busy ? "Preparando seu currículo…" : pending ? "Consultar rascunho" : "Adaptar meu currículo"}
+          </button>
+          <details className="flow-secondary">
+            <summary>Idioma do documento</summary>
+            <label className="resume-field">
+              Idioma dos títulos
+              <select value={language} disabled={busy || pending} onChange={event => {
+                key.current = null;
+                setError("");
+                setLanguage(event.target.value === "en" ? "en" : "pt-BR");
+              }}>
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="en">Inglês</option>
+              </select>
+            </label>
+          </details>
         </>
       )}
+      {error && <p role="alert">{error}</p>}
+      {pending && <p role="status">Seu rascunho ainda está sendo preparado.</p>}
     </section>
   );
 }

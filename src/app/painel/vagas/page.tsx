@@ -18,7 +18,7 @@ export default async function JobsPage({ searchParams }: {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous) redirect("/login");
 
-  const { vaga, versao, estado, antes } = await searchParams;
+  const { vaga, versao, antes } = await searchParams;
   const jobs = await supabase.from("jobs").select("id, title, company, active_snapshot_id, current_version_id").order("updated_at", { ascending: false });
   const job = jobs.data?.find(item => item.id === vaga);
   const before = resumeHistoryCursor(antes);
@@ -38,57 +38,79 @@ export default async function JobsPage({ searchParams }: {
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
   const versions = await history;
 
+  const editor = (!vaga || (saved && !past)) && (
+    <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
+      initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
+      initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""}
+      canImport={process.env.JOB_URL_IMPORT_ENABLED === "true"} />
+  );
+  const reviewHref = latestProposal?.data && `/painel/vagas/propostas/${latestProposal.data.id}`;
+  const adapt = job && selected && base?.data?.active_revision_id && (
+    <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
+      baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
+  );
+
   return (
-    <main className="intro account resume-page">
-      <Link className="brand" href="/painel">Seu painel</Link>
-      <h1>Vagas</h1>
-      {estado === "confirmada" && saved && <p role="status">Descrição confirmada.</p>}
+    <main className="intro account resume-page flow-page">
+      <nav className="flow-nav" aria-label="Navegação">
+        <Link href="/painel">Início</Link>
+        <Link href="/painel/base">Meu currículo base</Link>
+        {job && <Link href="/painel/vagas">Outra vaga</Link>}
+      </nav>
+      <h1>{saved?.title || "Adaptar para uma vaga"}</h1>
+      {saved?.company && <p className="description">{saved.company}</p>}
       {jobs.error || revisions?.error || revision?.error ? (
-        <p role="alert">Não foi possível carregar as vagas. Verifique a configuração do banco e tente novamente.</p>
+        <p role="alert">Não foi possível carregar as vagas. Tente novamente.</p>
       ) : (
         <>
-          {Boolean(jobs.data?.length) && (
-            <section className="resume-section">
-              <h2>Suas vagas</h2>
-              <ul>{jobs.data?.map(item => <li key={item.id}>
-                <Link href={`/painel/vagas?vaga=${item.id}`}>{item.title}</Link>{item.company && ` · ${item.company}`}
-              </li>)}</ul>
-              {vaga && <Link href="/painel/vagas">Cadastrar outra vaga</Link>}
+          {vaga && (!job || !saved) && <p role="alert">Vaga ou versão indisponível.</p>}
+          {!vaga && <section className="resume-section flow-card" aria-labelledby="new-job-title">
+            <h2 id="new-job-title">Descrição da vaga</h2>
+            {editor}
+          </section>}
+          {job && saved && selected && !past && (adapt ? (
+            reviewHref ? (
+              <section className="resume-section flow-card" aria-label="Seu currículo para esta vaga">
+                <Link className="button" href={reviewHref}>Abrir currículo desta vaga</Link>
+                <details className="flow-secondary">
+                  <summary>Gerar outra proposta</summary>
+                  {adapt}
+                </details>
+              </section>
+            ) : adapt
+          ) : base?.error ? <p role="alert">Não foi possível carregar seu currículo base.</p> : (
+            <section className="resume-section flow-card" aria-label="Primeiro acesso">
+              <p>Salve seu currículo base uma vez para começar a adaptar suas candidaturas.</p>
+              <Link className="button" href={`/painel/base?voltar=${job.id}`}>Preparar meu currículo base</Link>
             </section>
-          )}
-          {job && saved && selected && !past && (base?.data?.active_revision_id ? (
-            <>
-              <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
-                baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
-              {latestProposal?.data && <p><Link href={`/painel/vagas/propostas/${latestProposal.data.id}`}>
-                {latestProposal.data.schema_version === 1 ? "Abrir proposta anterior de ordenação" : "Abrir última proposta salva"}
-              </Link></p>}
-            </>
-          ) : base?.error ? <p role="alert">Não foi possível carregar a revisão do currículo base.</p>
-            : <p><Link href="/painel/base">Confirme o currículo base</Link> para gerar a proposta.</p>)}
-          {job && Boolean(revisions?.data?.length) && (
-            <section className="resume-section">
-              <h2>Versões da descrição da vaga</h2>
-              <ul>{revisions?.data?.map(item => <li key={item.id}>
-                <Link href={`/painel/vagas?vaga=${job.id}${item.id === job.active_snapshot_id ? "" : `&versao=${item.id}`}`}>
-                  Versão {item.snapshot_number}
-                </Link>{item.id === job.active_snapshot_id && " · ativa"}
-              </li>)}</ul>
-            </section>
-          )}
-          {job && saved && versions && <ResumeVersionHistory history={versions} jobId={job.id}
-            snapshotId={past ? selected : undefined} currentId={job.current_version_id} before={before} />}
-          {(vaga && (!job || !saved)) ? <p role="alert">Vaga ou versão indisponível.</p> : past && saved ? (
-            <section className="resume-section">
-              <h2>{saved.title}</h2>
-              {saved.company && <p>{saved.company}</p>}
+          ))}
+          {job && saved && (
+            <details className="resume-section flow-secondary">
+              <summary>Descrição da vaga{past ? ` · versão ${saved.snapshot_number}` : ""}</summary>
               {source && <p><a href={source} rel="noreferrer">Anúncio original</a></p>}
-              <div className="resume-history">{saved.description_text}</div>
+              {past ? <div className="resume-history">{saved.description_text}</div> : editor}
+              {Boolean(revisions?.data?.length && revisions.data.length > 1) && (
+                <ul>{revisions?.data?.map(item => <li key={item.id}>
+                  <Link href={`/painel/vagas?vaga=${job.id}${item.id === job.active_snapshot_id ? "" : `&versao=${item.id}`}`}>
+                    Versão {item.snapshot_number}
+                  </Link>{item.id === job.active_snapshot_id && " · ativa"}
+                </li>)}</ul>
+              )}
+            </details>
+          )}
+          {job && saved && versions && <details className="resume-section flow-secondary" open={before !== null || undefined}>
+            <summary>Histórico de currículos para esta vaga</summary>
+            <ResumeVersionHistory history={versions} jobId={job.id}
+              snapshotId={past ? selected ?? undefined : undefined} currentId={job.current_version_id} before={before} />
+          </details>}
+          {Boolean(jobs.data?.length) && (
+            <section className="resume-section" aria-label="Vagas salvas">
+              <h2>Vagas salvas</h2>
+              <ul className="flow-jobs">{jobs.data?.map(item => <li key={item.id}>
+                <Link href={`/painel/vagas?vaga=${item.id}`} aria-current={job?.id === item.id ? "page" : undefined}>{item.title}</Link>
+                {item.company && <span>{item.company}</span>}
+              </li>)}</ul>
             </section>
-          ) : (
-            <JobEditor key={selected ?? "new"} job={job?.id ?? randomUUID()} active={selected ?? ""}
-              initial={{ title: saved?.title ?? "", company: saved?.company ?? "", description: saved?.description_text ?? "" }}
-              initialSource={source} importedSource={saved?.source_kind === "url" ? source : ""} />
           )}
         </>
       )}

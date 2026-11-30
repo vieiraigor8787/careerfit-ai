@@ -5,6 +5,7 @@ import {
   maxResumeFileBytes, resumeFields, resumeMediaTypes, type ResumeContent,
 } from "../../../domain/resume";
 import { confirmBase } from "./actions";
+import { ChatExamples } from "./chat-examples";
 
 const messages: Record<string, string> = {
   invalid: "Selecione um PDF ou DOCX válido ou cole o texto abaixo.",
@@ -13,8 +14,11 @@ const messages: Record<string, string> = {
   unauthorized: "Sua sessão expirou. Entre novamente para importar o arquivo.",
 };
 
-export function ResumeEditor({ initial, active }: { initial: ResumeContent; active: string }) {
+export function ResumeEditor({ initial, initialExamples, active, back }: {
+  initial: ResumeContent; initialExamples: string; active: string; back: string;
+}) {
   const [content, setContent] = useState(initial);
+  const [examples, setExamples] = useState(initialExamples);
   const [actionMessage, action, saving] = useActionState(confirmBase, null);
   const [importError, setImportError] = useState("");
   const [importing, setImporting] = useState(false);
@@ -72,6 +76,7 @@ export function ResumeEditor({ initial, active }: { initial: ResumeContent; acti
       </section>
       <form action={action} className="resume-form" aria-label="Confirmar currículo base">
         <input type="hidden" name="active" value={active} />
+        <input type="hidden" name="back" value={back} />
         <fieldset disabled={saving}>
           <legend>Revise seu currículo</legend>
           <p>Cole ou edite o texto e preencha os campos que quiser organizar por seção.</p>
@@ -98,13 +103,14 @@ export function ResumeEditor({ initial, active }: { initial: ResumeContent; acti
               )}
             </div>
           ))}
+          <ChatExamples value={examples} onChange={value => { setReviewed(false); setExamples(value); }} />
           <label className="resume-confirm">
             <input name="confirmed" type="checkbox" value="yes" checked={reviewed}
               onChange={event => setReviewed(event.target.checked)} required />
             Revisei o conteúdo e confirmo que ele está correto.
           </label>
           {actionMessage && <p role="alert">{actionMessage}</p>}
-          <button className="button" type="submit">{saving ? "Salvando…" : "Confirmar revisão"}</button>
+          <button className="button" type="submit">{saving ? "Salvando…" : back ? "Salvar base e voltar à vaga" : "Salvar meu currículo base"}</button>
         </fieldset>
       </form>
     </>

@@ -181,6 +181,27 @@ describe("OpenRouter", () => {
     expect(validateProposal(output, prepared)).toEqual(output);
   });
 
+  it("sugere projeto confirmado quando a prática é transferível e mantém a ferramenta ausente como lacuna", async () => {
+    const prepared = prepareExternalInput(prepareProposalInput(base, "Jenkins obrigatório", "pt-BR", [],
+      "Automatizei pipelines com GitHub Actions em um projeto pessoal."), base);
+    const outputFromModel = { schemaVersion: 3, requirements: [
+      { id: "r1", quote: "Jenkins obrigatório", priority: "required", state: "gap", evidenceIds: [], relatedEvidenceIds: ["example:1"] },
+    ], changes: [] };
+    const { output } = await runProvider(prepared,
+      createOpenRouterProvider("ficticio", "openrouter/auto", vi.fn<typeof fetch>().mockResolvedValue(response(outputFromModel))));
+    if (!output) throw Error("A proposta precisa mostrar a experiência relacionada.");
+    const validated = validateProposal(output, prepared);
+    expect(validated).toEqual(output);
+    const view = presentProposal(output, prepared);
+    expect(view.requirements[0]).toMatchObject({ state: "gap", evidence: [] });
+    expect(view.changes[0]).toMatchObject({ exampleAddition: true,
+      after: "Automação de pipelines com GitHub Actions em um projeto pessoal." });
+    expect(consolidateReview(base, prepared, output, [])?.content.other).toBe(base.other);
+    expect(consolidateReview(base, prepared, output, [view.changes[0].id])?.content.other)
+      .toContain("Automação de pipelines com GitHub Actions em um projeto pessoal.");
+    expect(consolidateReview(base, prepared, output, [view.changes[0].id])?.content.other).not.toContain("Jenkins");
+  });
+
   it("bloqueia o envio de entrada acima do orçamento estimado", () => {
     const long: ProposalInput = { ...input, description: "é".repeat(15000) };
     expect(externalInputFits(input)).toBe(true);

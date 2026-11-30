@@ -1,42 +1,46 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { resumeDocument } from "../../../../../domain/export";
-import type { ProposalLanguage, ProposalPreview } from "../../../../../domain/proposal";
-import type { ApprovedVersion, SavedReview } from "../../../../../domain/review";
+import { resumeDocument, reviewTemplateForLanguage } from "../../../../../domain/export";
+import type { ProposalInput, ProposalOutput, ProposalPreview } from "../../../../../domain/proposal";
+import { resumeFields, type ResumeContent } from "../../../../../domain/resume";
+import { consolidateReview, type ApprovedVersion, type SavedReview } from "../../../../../domain/review";
 import { ChangeDetails } from "../../change-details";
 import { RequirementDetails } from "../../requirement-details";
 
 type Choice = ProposalPreview["changes"][number] & { requirements: string[] };
-type Operation = "review" | "approve";
 
-export function ReviewPanel({ proposalId, choices, requirements, initial, initialVersion, stale, language, synthetic }: {
-  proposalId: string; choices: Choice[]; requirements: ProposalPreview["requirements"];
-  initial: SavedReview | null; initialVersion: ApprovedVersion | null; stale: boolean; language: ProposalLanguage; synthetic: boolean;
+export function ReviewPanel({ proposalId, choices, requirements, base, input, output, initial, initialVersion, stale, synthetic }: {
+  proposalId: string;
+  choices: Choice[];
+  requirements: ProposalPreview["requirements"];
+  base: ResumeContent;
+  input: ProposalInput;
+  output: ProposalOutput;
+  initial: SavedReview | null;
+  initialVersion: ApprovedVersion | null;
+  stale: boolean;
+  synthetic: boolean;
 }) {
-  const [acceptedIds, setAcceptedIds] = useState(initial?.acceptedIds ?? []);
+  const [acceptedIds, setAcceptedIds] = useState(initial?.acceptedIds ?? choices.filter(choice => !("importedAddition" in choice)).map(choice => choice.id));
   const [review, setReview] = useState(initial);
   const [version, setVersion] = useState(initialVersion);
-  const [busy, setBusy] = useState<Operation | null>(null);
+  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState("");
-  const document = review && resumeDocument(review.content, review.templateVersion, language);
-  const key = useRef<string | null>(null);
-  const savedIds = review?.acceptedIds ?? [];
-  const clean = Boolean(review && acceptedIds.length === savedIds.length && acceptedIds.every(id => savedIds.includes(id)));
-  const locked = stale || Boolean(version);
+  const approval = useRef<{ reviewId: string; key: string } | null>(null);
 
-  function toggle(id: string, checked: boolean) {
-    setAcceptedIds(current => checked ? [...current, id] : current.filter(item => item !== id));
-    setFeedback("");
-  }
+  const locked = stale || Boolean(version);
+  const content = locked && review ? review.content : consolidateReview(base, input, output, acceptedIds)?.content;
+  const template = review?.templateVersion ?? reviewTemplateForLanguage(input.language);
+  const document = content && resumeDocument(content, template, input.language);
 
   async function prepareFiles(target: ApprovedVersion) {
     setRendering(true);
     setRenderError("");
     try {
-      const response = await fetch(`/api/versions/${target.id}/render`, { method: "POST" });
+      const response = await fetch("/api/versions/" + target.id + "/render", { method: "POST" });
       const result = await response.json();
       if (response.ok && result.status === "ok" && result.version) setVersion(result.version);
       else setRenderError("Não foi possível preparar os arquivos. Tente novamente.");
@@ -47,86 +51,99 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
     }
   }
 
-  async function mutate(operation: Operation) {
-    if (locked || busy || (operation === "approve" && (!review || !clean))) return;
-    setBusy(operation);
+  async function approve() {
+    if (locked || busy || !content || !document) return;
+    setBusy(true);
     setFeedback("");
-    if (operation === "approve") key.current ??= crypto.randomUUID();
-    const payload = operation === "approve" && review ? { reviewId: review.id, reviewHash: review.hash, idempotencyKey: key.current }
-      : { acceptedIds, expectedReviewId: review?.id ?? null };
+    const post = (operation: "review" | "approve", payload: object) => fetch("/api/proposals/" + proposalId + "/" + operation, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const conflict = "A base, a vaga ou a revisão mudou. Recarregue a página para conferir o currículo.";
     try {
-      const response = await fetch(`/api/proposals/${proposalId}/${operation}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-      });
-      const result = await response.json();
-      if (response.ok && result.status === "saved") {
-        setReview(result.review);
-        key.current = null;
-      } else if (response.ok && result.status === "approved") {
-        setVersion(result.version);
-        await prepareFiles(result.version);
-      } else {
-        setFeedback(response.status === 409 ? "A base, a vaga ou a revisão mudou. Recarregue a página para conferir o estado atual."
-          : "Não foi possível concluir a operação. Tente de novo.");
+      let current = review;
+      if (!current || acceptedIds.length !== current.acceptedIds.length || acceptedIds.some(id => !current?.acceptedIds.includes(id))) {
+        const response = await post("review", { acceptedIds, expectedReviewId: current?.id ?? null });
+        const result = await response.json();
+        if (!response.ok || result.status !== "saved" || !result.review) {
+          setFeedback(response.status === 409 ? conflict : "Não foi possível salvar o currículo. Tente novamente.");
+          return;
+        }
+        current = result.review as SavedReview;
+        setReview(current);
       }
+      if (current.templateVersion !== template || !resumeFields.every(({ key }) => current.content[key] === content[key])) {
+        setFeedback("O currículo salvo foi atualizado. Confira o conteúdo e tente aprovar novamente.");
+        return;
+      }
+      if (approval.current?.reviewId !== current.id) approval.current = { reviewId: current.id, key: crypto.randomUUID() };
+      const response = await post("approve", { reviewId: current.id, reviewHash: current.hash, idempotencyKey: approval.current.key });
+      const result = await response.json();
+      if (!response.ok || result.status !== "approved" || !result.version) {
+        setFeedback(response.status === 409 ? conflict : "Não foi possível aprovar o currículo. Tente novamente.");
+        return;
+      }
+      setVersion(result.version);
+      await prepareFiles(result.version);
     } catch {
-      setFeedback("Não foi possível concluir a operação. Tente de novo.");
+      setFeedback("Não foi possível concluir a aprovação. Tente novamente.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
   return (
     <>
-      {stale && !version && <p role="alert">A base ou a vaga mudou. Gere uma proposta com as versões ativas para aprovar.</p>}
-      <section className="resume-section" aria-labelledby="changes-heading">
-        <h2 id="changes-heading">Alterações sugeridas</h2>
-        {choices.length ? <ul className="review-choices">{choices.map(choice => <li key={choice.id}>
-          <label className="resume-confirm">
-            <input type="checkbox" checked={acceptedIds.includes(choice.id)} disabled={locked || Boolean(busy)}
-              onChange={event => toggle(choice.id, event.target.checked)} />
-            {"importedAddition" in choice ? "Incluir trecho importado em " : "Aceitar alteração em "}{choice.section}
-          </label>
-          <ChangeDetails change={choice} />
-          <p>Requisitos atendidos · {choice.requirements.join(" · ")}</p>
-        </li>)}</ul> : <p>O preview mantém o conteúdo da base. Nenhuma alteração foi validada para esta vaga.</p>}
-        {!locked && <button className="button" type="button" disabled={Boolean(busy) || clean} onClick={() => void mutate("review")}>
-          {busy === "review" ? "Salvando…" : "Salvar revisão e gerar preview"}
-        </button>}
-        {feedback && <p role="alert">{feedback}</p>}
-      </section>
-      <RequirementDetails requirements={requirements} synthetic={synthetic} className="resume-section" />
-      {review && document && <section className="resume-section" aria-labelledby="preview-heading">
-        <h2 id="preview-heading">Preview do currículo · revisão {review.number}</h2>
-        {!clean && <p role="status">Salve a seleção atual para atualizar o preview.</p>}
+      {stale && !version && <p role="alert">A base ou a descrição mudou. Volte à vaga e gere um novo rascunho.</p>}
+      {document && <section className="resume-section flow-document" aria-label="Currículo que será exportado">
         <div className="review-preview" lang={document.language}>
-          <h3>{document.name}</h3>
+          <h2>{document.name}</h2>
           {document.email && <p>{document.email}</p>}
           {document.sections.map(section => (
             <section key={section.title}>
-              <h4>{section.title}</h4>
+              <h3>{section.title}</h3>
               <p className="resume-history">{section.lines.join("\n")}</p>
             </section>
           ))}
         </div>
-        {version ? <div id="geracao">
-          <p role="status">Versão {version.number} aprovada. {rendering ? "Gerando os arquivos…" :
-            version.status === "ready" ? "PDF e Word prontos para download." :
-              version.status === "rendering" ? "Geração em andamento." :
-                version.status === "failed" ? "A geração falhou. Você pode tentar novamente." : "PDF e Word aguardam geração."}</p>
-          {version.status === "ready" ? <p>
-            <a className="button" href={`/api/versions/${version.id}/download/pdf`}>Baixar PDF</a>
-            {" "}<a className="button" href={`/api/versions/${version.id}/download/docx`}>Baixar Word</a>
-          </p> : <button className="button" type="button" disabled={rendering} onClick={() => void prepareFiles(version)}>
-            {version.status === "rendering" ? "Verificar geração" : version.status === "failed" ? "Tentar novamente" : "Gerar PDF e Word"}
+      </section>}
+      {choices.length > 0 && <details className="resume-section flow-secondary"
+        open={choices.some(choice => "importedAddition" in choice) || undefined}>
+        <summary>Ver e escolher as alterações</summary>
+        <ul className="review-choices">{choices.map(choice => <li key={choice.id}>
+          <label className="resume-confirm">
+            <input type="checkbox" checked={acceptedIds.includes(choice.id)} disabled={locked || busy}
+              onChange={event => {
+                const checked = event.target.checked;
+                setAcceptedIds(current => checked ? [...current, choice.id] : current.filter(id => id !== choice.id));
+                setFeedback("");
+              }} />
+            {"exampleAddition" in choice ? "Incluir este projeto" :
+              ("importedAddition" in choice ? "Incluir trecho em " : "Manter alteração em ") + choice.section}
+          </label>
+          <ChangeDetails change={choice} />
+          <p>Requisitos relacionados · {choice.requirements.join(" · ")}</p>
+        </li>)}</ul>
+      </details>}
+      <div className="resume-section flow-action" aria-label="Gerar arquivos">
+        {version ? <>
+          <p role="status">{rendering ? "Gerando o PDF e o Word…" :
+            version.status === "ready" ? "Seu currículo está pronto para baixar." :
+              version.status === "rendering" ? "Geração em andamento." : "O currículo foi aprovado. Gere os arquivos para baixar."}</p>
+          {version.status === "ready" ? <div className="version-actions">
+            <a className="button" href={"/api/versions/" + version.id + "/download/pdf"}>Baixar PDF</a>
+            <a className="button" href={"/api/versions/" + version.id + "/download/docx"}>Baixar Word</a>
+          </div> : <button className="button" type="button" disabled={rendering} onClick={() => void prepareFiles(version)}>
+            {rendering ? "Gerando…" : version.status === "rendering" ? "Verificar geração" : "Gerar PDF e Word"}
           </button>}
           {renderError && <p role="alert">{renderError}</p>}
-        </div> : !stale && (
-          <button className="button" type="button" disabled={!clean || Boolean(busy)} onClick={() => void mutate("approve")}>
-            {busy === "approve" ? "Aprovando…" : "Aprovar esta revisão"}
+        </> : !stale && <>
+          <button className="button" type="button" disabled={!document || busy} onClick={() => void approve()}>
+            {busy ? "Preparando arquivos…" : "Aprovar e gerar PDF e Word"}
           </button>
-        )}
-      </section>}
+          {feedback && <p role="alert">{feedback}</p>}
+        </>}
+      </div>
+      <RequirementDetails requirements={requirements} synthetic={synthetic} className="resume-section flow-secondary" />
     </>
   );
 }

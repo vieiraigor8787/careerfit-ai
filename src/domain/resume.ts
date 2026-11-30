@@ -41,6 +41,13 @@ export function parseResumeContent(input: unknown): ResumeContent | null {
   return result;
 }
 
+export const maxExampleCharacters = 4000;
+
+export function parseResumeExamples(value: unknown): string {
+  if (typeof value !== "string" || value.length > maxExampleCharacters || value.includes("\0")) return "";
+  return value.replace(/\r\n?/g, "\n").trim();
+}
+
 export function blankResume(): ResumeContent {
   return { name: "", email: "", summary: "", experience: "", education: "", skills: "", other: "" };
 }

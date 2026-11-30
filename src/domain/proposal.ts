@@ -3,7 +3,7 @@ import { focusedSummary, rewriteEvidence } from "./rewrite";
 
 export const proposalSchemaVersion = 2;
 export const externalProposalSchemaVersion = 3;
-export const proposalPromptVersion = "proposal-v3";
+export const proposalPromptVersion = "proposal-v4";
 export const proposalLimits = { description: 20000, requirements: 24, changes: 5, seconds: 30 } as const;
 export const proposalSections = {
   summary: "Resumo", experience: "Experiência", education: "Formação", skills: "Competências", other: "Texto do currículo",
@@ -30,7 +30,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function prepareProposalInput(base: ResumeContent, description: string, language: ProposalLanguage, importedEvidence: ImportedEvidence[] = []): ProposalInput {
+export function prepareProposalInput(base: ResumeContent, description: string, language: ProposalLanguage, importedEvidence: ImportedEvidence[] = [], examples = ""): ProposalInput {
   const contacts = [base.name, base.email].filter(Boolean).map(contact => contact.toLowerCase());
   const usable = (text: string) => text && !contacts.some(contact => text.toLowerCase().includes(contact)) &&
     !/\b[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\/|www\.|(?:\+\d{1,3}\s*)?(?:\(\d{2,3}\)\s*)?\d{4,5}[- .]\d{4}\b/i.test(text);
@@ -47,6 +47,10 @@ export function prepareProposalInput(base: ResumeContent, description: string, l
   const canReplaceSummary = base.summary.length <= 1200 && facts.filter(fact => fact.section === "summary").length === summaryLines;
   for (const [index, { section, text }] of importedEvidence.entries()) {
     if (usable(text)) facts.push({ id: `imported:${index + 1}`, section, text, fromImport: true });
+  }
+  for (const [index, line] of examples.split("\n").entries()) {
+    const text = line.trim();
+    if (usable(text) && !facts.some(fact => fact.text === text)) facts.push({ id: "example:" + (index + 1), section: "other", text, fromImport: true });
   }
   return { language, description, facts, canReplaceSummary };
 }
@@ -69,6 +73,12 @@ export function proposalTextReplacement(change: Change, input: ProposalInput, re
   if (changed.length > 1200) return null;
   const original = input.facts.filter(fact => fact.section === "summary" && !fact.fromImport).map(fact => fact.text).join("\n");
   return changed === original ? null : changed;
+}
+
+export function importedFactText(change: Change, fact: Fact, input: ProposalInput, requirements: Requirement[]): string {
+  if (!fact.id.startsWith("example:")) return fact.text;
+  const quote = requirements.find(item => item.id === change.requirementIds[0])?.quote;
+  return quote ? rewriteEvidence(fact.text, quote, input.language) ?? fact.text : fact.text;
 }
 
 function knownIds(value: unknown, allowed: Set<string>, max: number): value is string[] {
@@ -128,7 +138,11 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
       return null;
     }
     const sources = [factId, ...supportingFactIds];
-    const linkedEvidence = links.map(requirementId => requirements.get(requirementId)?.evidenceIds ?? []);
+    const example = inclusion && fact.id.startsWith("example:");
+    const linkedEvidence = links.map(requirementId => {
+      const requirement = requirements.get(requirementId);
+      return [...(requirement?.evidenceIds ?? []), ...(example ? requirement?.relatedEvidenceIds ?? [] : [])];
+    });
     if (!linkedEvidence.every(ids => sources.some(source => ids.includes(source))) ||
       !sources.every(source => linkedEvidence.some(ids => ids.includes(source)))) {
       if (discardInvalid) continue;
@@ -159,7 +173,7 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
 }
 
 type PresentedChange = { id: string; section: string; text: string } &
-  ({ before: number; after: number } | { before: string; after: string; importedAddition?: true });
+  ({ before: number; after: number } | { before: string; after: string; importedAddition?: true; exampleAddition?: true });
 
 export function presentProposal(proposal: ProposalOutput, input: ProposalInput, summary = "") {
   const facts = new Map(input.facts.map(fact => [fact.id, fact]));
@@ -171,9 +185,12 @@ export function presentProposal(proposal: ProposalOutput, input: ProposalInput, 
     changes: proposal.changes.flatMap<PresentedChange>(change => {
       const fact = facts.get(change.factId);
       if (!fact) return [];
-      if (change.operation === "include_imported_fact") return [{
-        id: change.id, section: proposalSections[fact.section], text: fact.text, before: "", after: fact.text, importedAddition: true,
-      }];
+      if (change.operation === "include_imported_fact") {
+        const example = fact.id.startsWith("example:");
+        return [{ id: change.id, section: example ? "Projetos e experiências" : proposalSections[fact.section], text: fact.text,
+          before: "", after: importedFactText(change, fact, input, proposal.requirements), importedAddition: true,
+          ...(example ? { exampleAddition: true } : {}) }];
+      }
       const position = input.facts.filter(item => item.section === fact.section).findIndex(item => item.id === fact.id) + 1;
       if (change.operation === "promote_fact") return [{ id: change.id, section: proposalSections[fact.section], text: fact.text, before: position, after: 1 }];
       const text = proposalTextReplacement(change, input, proposal.requirements);

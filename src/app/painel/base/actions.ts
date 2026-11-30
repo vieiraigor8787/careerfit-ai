@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isRevisionId, parseResumeContent, resumeFields } from "../../../domain/resume";
+import { isRevisionId, parseResumeContent, parseResumeExamples, resumeFields } from "../../../domain/resume";
 import { getSessionClient } from "../../../server/supabase";
 
 async function signedInClient() {
@@ -18,17 +18,23 @@ export async function confirmBase(_previous: string | null, form: FormData): Pro
   if (!content) return "Confira o nome, o e-mail e o texto do currículo. O limite total do texto é de 30 mil caracteres.";
   if (form.get("confirmed") !== "yes") return "Confirme que revisou o conteúdo antes de salvar.";
   const expected = form.get("active");
+  const back = form.get("back");
+  const rawExamples = form.get("examples");
+  const examples = parseResumeExamples(rawExamples);
+  if (typeof rawExamples === "string" && rawExamples.trim() && !examples) return "As experiências adicionais podem ter até 4 mil caracteres.";
   if (expected !== "" && !isRevisionId(expected)) return "Atualize a página e tente novamente.";
 
   const supabase = await signedInClient();
   const { error } = await supabase.rpc("confirm_resume_base", {
-    p_content: content,
+    p_content: { ...content, ...(examples ? { examples } : {}) },
     p_expected_revision: expected || null,
   });
   if (error?.code === "40001") return "A revisão ativa mudou. Copie suas edições antes de recarregar a página.";
   if (error) return "Não foi possível salvar a revisão. Tente novamente.";
 
   revalidatePath("/painel/base");
+  if (back === "vagas") redirect("/painel/vagas");
+  if (isRevisionId(back)) redirect("/painel/vagas?vaga=" + back);
   redirect("/painel/base?estado=confirmada");
 }
 
