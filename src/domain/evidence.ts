@@ -1,4 +1,4 @@
-import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
+import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalLanguage, type ProposalOutput } from "./proposal";
 
 function normalize(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9+#.]+/g, " ").trim();
@@ -12,13 +12,15 @@ export function requirementPhrase(quote: string): string {
     .replace(/\s+(?:desejavel|obrigatorio|required|preferred)$/, "");
 }
 
-export function searchableEvidence(text: string): string {
+export function searchableEvidence(text: string, language: ProposalLanguage): string {
   const fact = normalize(text).replace(/[.]+(?= |$)/g, "");
-  return /\b(nao|sem|not|no|never|without)\b/.test(fact) ? "" : ` ${fact} `;
+  const negative = /\b(nao|sem|not|never|without)\b/.test(fact) ||
+    (language === "en" ? /\bno\b/.test(fact) : /\bno(?: [a-z0-9+#.]+){0,4} (experience|expertise|exposure|knowledge)\b/.test(fact));
+  return negative ? "" : ` ${fact} `;
 }
 
 export function groundExternalProposal(output: ProposalOutput, input: ProposalInput): ProposalOutput {
-  const facts = new Map(input.facts.map(fact => [fact.id, searchableEvidence(fact.text)]));
+  const facts = new Map(input.facts.map(fact => [fact.id, searchableEvidence(fact.text, input.language)]));
   const requirements = output.requirements.map(requirement => {
     if (requirement.state === "gap") return requirement;
     const phrase = requirementPhrase(requirement.quote);
@@ -51,6 +53,13 @@ export function addTextChanges(output: ProposalOutput, input: ProposalInput): Pr
     if (!selected) continue;
     changes.push(selected);
     targets.add(operation === "focus_summary" ? "summary" : facts.get(selected.factId)?.section);
+  }
+  if (changes.length < proposalLimits.changes && !changes.some(change => change.operation === "include_imported_fact")) {
+    const onlyImported = requirements.find(item => item.evidenceIds.length && item.evidenceIds.every(id => facts.get(id)?.fromImport));
+    const id = Array.from({ length: proposalLimits.changes }, (_, index) => `c${index + 1}`).find(candidate => !changes.some(change => change.id === candidate));
+    if (onlyImported && id) changes.push({
+      id, operation: "include_imported_fact", factId: onlyImported.evidenceIds[0], requirementIds: [onlyImported.id],
+    });
   }
   return { ...output, changes };
 }

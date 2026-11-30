@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseProposalRequest, prepareProposalInput, presentProposal, validateProposal } from "../src/domain/proposal";
-import { blankResume } from "../src/domain/resume";
+import { blankResume, organizeImportedCopy } from "../src/domain/resume";
 import { consolidateReview } from "../src/domain/review";
 import { configuredProvider } from "../src/server/proposals/config";
 import { syntheticProvider } from "../src/server/proposals/provider";
@@ -100,6 +100,48 @@ describe("proposta de adaptação", () => {
     const request = prepareProposalInput({ ...base, experience: "Ainda não trabalhei com React." }, "React obrigatório", "pt-BR");
     const { output } = await runProvider(request, syntheticProvider);
     expect(output?.requirements[0]).toMatchObject({ priority: "required", state: "gap", evidenceIds: [] });
+  });
+
+  it("verifica tecnologias de uma lista separadamente e preserva um requisito de duração", async () => {
+    const verified = { ...base, experience: "Implementei interfaces no React.\nDesenvolvi automações com TypeScript." };
+    const request = prepareProposalInput(verified, "Experiência com React, TypeScript e Cypress.\n3 anos de React obrigatório", "pt-BR");
+    const { output } = await runProvider(request, syntheticProvider);
+    expect(output?.requirements.map(({ quote, state }) => [quote, state])).toEqual([
+      ["React", "evidenced"], ["TypeScript", "evidenced"], ["Cypress", "gap"], ["3 anos de React obrigatório", "gap"],
+    ]);
+    expect(output?.requirements.at(-1)).toMatchObject({ evidenceIds: [], relatedEvidenceIds: ["experience:1"] });
+  });
+
+  it("separa requisitos unidos e só inclui um trecho importado quando a pessoa o aceita", async () => {
+    const original = { ...base, name: "Pessoa Fictícia", summary: "Atuação web.",
+      experience: "Desenvolvi interfaces com Svelte.\nImplementei telas em Angular.",
+      other: "Pessoa Fictícia\nResumo profissional\nAtuação web.\nExperiência profissional\nImplementei endpoints em Node.js.\nIdiomas\nInglês",
+    };
+    const { content, importedEvidence } = organizeImportedCopy(original);
+    const prepared = prepareProposalInput(content,
+      "Experiência com Svelte Experiência com Angular\nExperiência com Node.js", "pt-BR", importedEvidence);
+    const { output } = await runProvider(prepared, syntheticProvider);
+    if (!output) throw Error("Proposta esperada.");
+    expect(output.requirements.map(({ quote, state }) => [quote, state])).toEqual([
+      ["Experiência com Svelte", "evidenced"], ["Experiência com Angular", "evidenced"], ["Experiência com Node.js", "evidenced"],
+    ]);
+    const addition = output.changes.find(item => item.operation === "include_imported_fact");
+    expect(addition).toMatchObject({ factId: "imported:1" });
+    if (!addition) throw Error("Inclusão esperada.");
+    expect(validateProposal(output, prepared)).toEqual(output);
+    expect(consolidateReview(content, prepared, output, [])?.content.other).toBe("Idiomas\nInglês");
+    expect(consolidateReview(content, prepared, output, [addition.id])?.content.experience).toBe(
+      original.experience + "\nImplementei endpoints em Node.js.",
+    );
+    expect(original.other).toContain("Resumo profissional");
+  });
+
+  it("apresenta uma competência listada como evidência parcial quando a vaga pede prática", async () => {
+    const input = prepareProposalInput({ ...base, skills: "TypeScript" }, "Experiência com TypeScript", "pt-BR");
+    const { output } = await runProvider(input, syntheticProvider);
+    expect(output?.requirements.find(item => item.quote === "Experiência com TypeScript")).toMatchObject({
+      state: "gap", evidenceIds: [], relatedEvidenceIds: ["skills:1"],
+    });
   });
 
   it("transforma resposta inválida e exceção em falhas sem conteúdo publicável", async () => {

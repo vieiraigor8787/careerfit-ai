@@ -45,6 +45,58 @@ export function blankResume(): ResumeContent {
   return { name: "", email: "", summary: "", experience: "", education: "", skills: "", other: "" };
 }
 
+const importedHeadings = [
+  { field: "summary", label: /^(resumo( profissional)?|perfil profissional|summary|professional summary)$/ },
+  { field: "experience", label: /^(experiencias?( profissiona(l|is))?|historico profissional|experience|professional experience|work experience)$/ },
+  { field: "education", label: /^(formacao( academica)?|educacao|education)$/ },
+  { field: "skills", label: /^(competencias( tecnicas)?|habilidades( tecnicas)?|skills|technical skills)$/ },
+  { field: "other", label: /^(idiomas|languages|cursos( e certificacoes)?|certificacoes|certifications|projetos|projects|premios|awards|informacoes (complementares|adicionais)|additional information|links|publicacoes|publications|voluntariado|volunteering)$/ },
+] as const;
+
+function comparable(value: string) {
+  return value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
+}
+
+export type ImportedEvidence = { section: Exclude<typeof importedHeadings[number]["field"], "other">; text: string };
+
+export function organizeImportedCopy(base: ResumeContent): { content: ResumeContent; importedEvidence: ImportedEvidence[] } {
+  const original = { content: base, importedEvidence: [] };
+  const [first, ...lines] = base.other.trim().split("\n");
+  if (!base.name || comparable(first) !== comparable(base.name)) return original;
+
+  const preamble: string[] = [];
+  const blocks: { field: typeof importedHeadings[number]["field"]; title: string; lines: string[] }[] = [];
+  for (const line of lines) {
+    const heading = importedHeadings.find(item => item.label.test(comparable(line).replace(/:$/, "")));
+    if (heading) blocks.push({ field: heading.field, title: line, lines: [] });
+    else (blocks.at(-1)?.lines ?? preamble).push(line);
+  }
+  const fields = new Set(blocks.filter(block => block.field !== "other").map(block => block.field));
+  if (fields.size < 2) return original;
+
+  const body = { ...base };
+  const identity = [comparable(base.name), comparable(base.email)].filter(Boolean);
+  const uniqueLine = (line: string) => !identity.includes(comparable(line));
+  const additional = preamble.filter(uniqueLine);
+  const excerpts: ImportedEvidence[] = [];
+  for (const { field, title, lines } of blocks) {
+    const content = lines.filter(uniqueLine);
+    if (field === "other") additional.push(title, ...content);
+    else if (!base[field]) body[field] = [body[field], content.join("\n").trim()].filter(Boolean).join("\n\n");
+    else excerpts.push(...content.map(text => ({ section: field, text: text.trim() })));
+  }
+  body.other = additional.join("\n").trim();
+  const seen = new Set(Object.values(body).flatMap(value => value.split("\n").map(comparable)));
+  const importedEvidence: ImportedEvidence[] = [];
+  for (const excerpt of excerpts) {
+    const key = comparable(excerpt.text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    importedEvidence.push(excerpt);
+  }
+  return { content: body, importedEvidence };
+}
+
 export function isRevisionId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }

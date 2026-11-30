@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isResumeTemplate } from "../../domain/export";
 import { prepareProposalInput, validateProposal } from "../../domain/proposal";
-import { isRevisionId, parseResumeContent } from "../../domain/resume";
+import { isRevisionId, organizeImportedCopy, parseResumeContent } from "../../domain/resume";
 import { isReviewHash, parseAcceptedIds, readReviewContent, type ApprovedVersion, type SavedReview } from "../../domain/review";
 import { isSameOriginRequest, readLimitedBody } from "../request";
 import { getSessionClient } from "../supabase";
@@ -9,6 +9,7 @@ import { prepareExternalInput } from "./openrouter";
 
 export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
+const organizedBaseVersions = new Set(["proposal-v3", "openrouter-v6"]);
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
   if (!data) return null;
@@ -30,7 +31,7 @@ export function parseApprovedVersion(data: Record<string, unknown> | null): Appr
 
 export async function getReviewMaterial(db: SupabaseClient, proposalId: string) {
   const { data: proposal, error } = await db.from("adaptation_proposals").select(
-    "job_id, job_snapshot_id, base_id, base_revision_id, language, provider, output_json",
+    "job_id, job_snapshot_id, base_id, base_revision_id, language, provider, prompt_version, output_json",
   ).eq("id", proposalId).maybeSingle();
   if (error) return { status: "failed" as const };
   if (!proposal) return { status: "unavailable" as const };
@@ -40,14 +41,16 @@ export async function getReviewMaterial(db: SupabaseClient, proposalId: string) 
     db.from("resume_base_revisions").select("content_json").eq("id", proposal.base_revision_id).eq("base_id", proposal.base_id).maybeSingle(),
   ]);
   if (snapshot.error || revision.error) return { status: "failed" as const };
-  const base = parseResumeContent(revision.data?.content_json);
-  if (!base || !snapshot.data) return { status: "unavailable" as const };
+  const savedBase = parseResumeContent(revision.data?.content_json);
+  if (!savedBase || !snapshot.data) return { status: "unavailable" as const };
+  const { content: base, importedEvidence } = organizedBaseVersions.has(proposal.prompt_version) ? organizeImportedCopy(savedBase)
+    : { content: savedBase, importedEvidence: [] };
 
-  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language);
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence);
   const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base) : prepared;
   const output = validateProposal(proposal.output_json, input);
   if (!output) return { status: "unavailable" as const };
-  return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output };
+  return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, organizedImport: base !== savedBase };
 }
 
 const codes: Record<string, number> = { saved: 200, approved: 200, invalid: 400, unauthorized: 401, forbidden: 403,

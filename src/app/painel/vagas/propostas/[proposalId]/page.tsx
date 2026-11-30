@@ -41,9 +41,10 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
       <Link className="brand" href={`/painel/vagas?vaga=${proposal.job_id}`}>Voltar à vaga</Link>
       <h1>Revisão da proposta</h1>
       <p className="description">{material.jobTitle}</p>
+      {material.organizedImport && <p>Os campos preenchidos na base têm prioridade sobre as seções repetidas na cópia importada. Confira o preview antes de aprovar.</p>}
       {failed ? <p role="alert">Não foi possível carregar a revisão. Tente de novo.</p> : (
         <ReviewPanel proposalId={proposalId} choices={choices} requirements={preview.requirements}
-          initial={initial} initialVersion={version} stale={stale} language={material.input.language} />
+          initial={initial} initialVersion={version} stale={stale} language={material.input.language} synthetic={proposal.provider === "synthetic"} />
       )}
     </main>
   );

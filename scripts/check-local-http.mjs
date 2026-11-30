@@ -20,7 +20,7 @@ const objects = [];
 const messages = [];
 const token = randomBytes(8).toString("hex");
 const summary = `Resumo privado da fixture ${token}`;
-const description = `React\nSQL\nRequisito privado da fixture ${token}`;
+const description = `React\nSQL\nExperiência com Node.js\nRequisito privado da fixture ${token}`;
 const pdfType = "application/pdf";
 const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0"], {
@@ -170,8 +170,10 @@ try {
   await privateResponse(request("/painel"), 307);
   const dashboard = await privateResponse(request("/painel", a), 200);
   const logoutFields = actionFields(await dashboard.text());
+  const importedFact = "Implementei integrações com Node.js.";
+  const imported = `Pessoa Sintética\nResumo profissional\n${summary}\nExperiência profissional\nDocumentei sistemas em React.\n${importedFact}\nCompetências\nSQL\nIdiomas\nInglês`;
   const base = success(await first.db.rpc("confirm_resume_base", { p_expected_revision: null, p_content: {
-    name: "Pessoa Sintética", email: "", summary, experience: "Documentei sistemas em React.", education: "", skills: "SQL", other: "",
+    name: "Pessoa Sintética", email: "", summary, experience: "Documentei sistemas em React.", education: "", skills: "SQL", other: imported,
   } }));
   const job = randomUUID();
   const snapshot = success(await first.db.rpc("confirm_job_snapshot", { p_job_id: job, p_expected_snapshot: null,
@@ -199,11 +201,22 @@ try {
   const proposals = `/api/jobs/${job}/proposals`;
   const input = { snapshotId: snapshot, baseRevisionId: base, idempotencyKey: randomUUID(), language: "pt-BR" };
   await privateResponse(post(proposals, b, input), 404);
-  const { proposalId } = await (await privateResponse(post(proposals, a, input), 200)).json();
+  const { proposalId, preview } = await (await privateResponse(post(proposals, a, input), 200)).json();
+  const addition = preview.changes.find(change => change.importedAddition);
+  assert.equal(addition?.after, importedFact);
   const reviewPath = `/api/proposals/${proposalId}/review`;
   const reviewInput = { acceptedIds: [], expectedReviewId: null };
   await privateResponse(post(reviewPath, b, reviewInput), 404);
-  const { review } = await (await privateResponse(post(reviewPath, a, reviewInput), 200)).json();
+  const { review: unchecked } = await (await privateResponse(post(reviewPath, a, reviewInput), 200)).json();
+  assert.equal(unchecked.content.other, "Idiomas\nInglês");
+  assert.equal(unchecked.content.experience, "Documentei sistemas em React.");
+  const { review } = await (await privateResponse(post(reviewPath, a, {
+    acceptedIds: [addition.id], expectedReviewId: unchecked.id,
+  }), 200)).json();
+  assert.equal(review.content.experience, "Documentei sistemas em React.\n" + importedFact);
+  assert.equal(review.content.other, "Idiomas\nInglês");
+  const savedBase = success(await first.db.from("resume_base_revisions").select("content_json").eq("id", base).single());
+  assert.equal(savedBase.content_json.other, imported);
   const approvePath = `/api/proposals/${proposalId}/approve`;
   const approval = { reviewId: review.id, reviewHash: review.hash, idempotencyKey: randomUUID() };
   await privateResponse(post(approvePath, a, approval, "https://example.com"), 403);

@@ -37,10 +37,17 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   if (changes.length !== accepted.length) return null;
   const content = { ...base };
   const sections = new Set<string>();
+  let imported: { section: keyof ResumeContent; text: string } | undefined;
 
   for (const change of changes) {
     const target = input.facts.find(fact => fact.id === change.factId);
     if (!target) return null;
+    if (change.operation === "include_imported_fact") {
+      if (!target.fromImport || imported) return null;
+      imported = { section: target.section, text: target.text };
+      continue;
+    }
+    if (target.fromImport) return null;
     const section = change.operation === "focus_summary" ? "summary" : target.section;
     if (sections.has(section)) return null;
     sections.add(section);
@@ -51,7 +58,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
       if (!replacement || !Number.isSafeInteger(line) || base[target.section].split("\n")[line]?.trim() !== target.text) return null;
       if (change.operation === "focus_summary") {
         const originalSummary = base.summary.split("\n").map(value => value.trim()).filter(Boolean);
-        const summaryFacts = input.facts.filter(fact => fact.section === "summary");
+        const summaryFacts = input.facts.filter(fact => fact.section === "summary" && !fact.fromImport);
         if (originalSummary.length !== summaryFacts.length || originalSummary.some((value, index) => value !== summaryFacts[index].text)) return null;
         content.summary = replacement;
       } else {
@@ -60,7 +67,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
       }
       continue;
     }
-    const positions = input.facts.filter(fact => fact.section === target.section).map(fact => {
+    const positions = input.facts.filter(fact => fact.section === target.section && !fact.fromImport).map(fact => {
       const line = Number(fact.id.split(":")[1]) - 1;
       return Number.isSafeInteger(line) && lines[line]?.trim() === fact.text ? line : -1;
     });
@@ -73,5 +80,6 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     content[target.section] = lines.join("\n");
   }
 
+  if (imported) content[imported.section] = [content[imported.section], imported.text].filter(Boolean).join("\n");
   return parseResumeContent(content) ? { acceptedIds: changes.map(change => change.id), content } : null;
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { isRevisionId } from "../../../domain/resume";
 import type { ProposalLanguage, ProposalPreview } from "../../../domain/proposal";
 import { ChangeDetails } from "./change-details";
+import { RequirementDetails } from "./requirement-details";
 
 const messages: Record<string, string> = {
   unconfigured: "Confira a configuração do provedor e a chave do servidor Supabase.",
@@ -69,7 +70,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
   return (
     <section className="resume-section" aria-labelledby="proposal-heading">
       <h2 id="proposal-heading">Adaptação do currículo</h2>
-      {!external && <p>Modo local. Usa regras de correspondência entre a vaga e os trechos da base.</p>}
+      {!external && <p>Modo de teste. Confere termos e trechos literais da base. Resultados inconclusivos precisam de revisão.</p>}
       {!preview && <>
         <label className="resume-field" htmlFor="document-language">Idioma do documento
           <select id="document-language" value={language} disabled={busy || pending} aria-describedby="document-language-help"
@@ -100,20 +101,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
             <h4>{change.section}</h4>
             <ChangeDetails change={change} />
           </li>)}</ul> : <p>Nenhuma alteração sustentada pela base. Confira os requisitos e as lacunas.</p>}
-          <details>
-            <summary>Requisitos, evidências e lacunas</summary>
-            <ul>{preview.requirements.map(requirement => <li key={requirement.id}>
-            <p><strong>{requirement.state === "gap" ? "Lacuna" : "Evidência na base"}</strong> · {requirement.quote}
-              {requirement.priority === "required" && " · obrigatório"}
-              {requirement.priority === "preferred" && " · desejável"}
-            </p>
-            {requirement.evidence.map((text, index) => <blockquote key={index}>{text}</blockquote>)}
-            {requirement.relatedEvidence?.length ? <>
-              <p>Experiência relacionada</p>
-              {requirement.relatedEvidence.map((text, index) => <blockquote key={index}>{text}</blockquote>)}
-            </> : null}
-            </li>)}</ul>
-          </details>
+          <RequirementDetails requirements={preview.requirements} synthetic={!external} />
           {proposalId && <Link className="button" href={`/painel/vagas/propostas/${proposalId}`}>
             {preview.changes.length ? "Revisar proposta" : "Revisar currículo sem alterações"}
           </Link>}

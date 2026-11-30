@@ -5,13 +5,14 @@ import { resumeDocument } from "../../../../../domain/export";
 import type { ProposalLanguage, ProposalPreview } from "../../../../../domain/proposal";
 import type { ApprovedVersion, SavedReview } from "../../../../../domain/review";
 import { ChangeDetails } from "../../change-details";
+import { RequirementDetails } from "../../requirement-details";
 
 type Choice = ProposalPreview["changes"][number] & { requirements: string[] };
 type Operation = "review" | "approve";
 
-export function ReviewPanel({ proposalId, choices, requirements, initial, initialVersion, stale, language }: {
+export function ReviewPanel({ proposalId, choices, requirements, initial, initialVersion, stale, language, synthetic }: {
   proposalId: string; choices: Choice[]; requirements: ProposalPreview["requirements"];
-  initial: SavedReview | null; initialVersion: ApprovedVersion | null; stale: boolean; language: ProposalLanguage;
+  initial: SavedReview | null; initialVersion: ApprovedVersion | null; stale: boolean; language: ProposalLanguage; synthetic: boolean;
 }) {
   const [acceptedIds, setAcceptedIds] = useState(initial?.acceptedIds ?? []);
   const [review, setReview] = useState(initial);
@@ -84,7 +85,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
           <label className="resume-confirm">
             <input type="checkbox" checked={acceptedIds.includes(choice.id)} disabled={locked || Boolean(busy)}
               onChange={event => toggle(choice.id, event.target.checked)} />
-            Aceitar alteração em {choice.section}
+            {"importedAddition" in choice ? "Incluir trecho importado em " : "Aceitar alteração em "}{choice.section}
           </label>
           <ChangeDetails change={choice} />
           <p>Requisitos atendidos · {choice.requirements.join(" · ")}</p>
@@ -94,10 +95,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
         </button>}
         {feedback && <p role="alert">{feedback}</p>}
       </section>
-      {requirements.some(item => item.state === "gap") && <details className="resume-section">
-        <summary>Lacunas da vaga</summary>
-        <ul>{requirements.filter(item => item.state === "gap").map(item => <li key={item.id}>{item.quote}</li>)}</ul>
-      </details>}
+      <RequirementDetails requirements={requirements} synthetic={synthetic} className="resume-section" />
       {review && document && <section className="resume-section" aria-labelledby="preview-heading">
         <h2 id="preview-heading">Preview do currículo · revisão {review.number}</h2>
         {!clean && <p role="status">Salve a seleção atual para atualizar o preview.</p>}

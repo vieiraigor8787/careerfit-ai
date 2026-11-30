@@ -17,35 +17,54 @@ export class ProviderError extends Error {
 
 const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git|APIs?|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
 
+function requirementPriority(quote: string) {
+  if (/\b(desej[áa]vel|preferencial|preferred)\b/i.test(quote)) return "preferred";
+  if (/\b(obrigat[óo]rio|required)\b/i.test(quote)) return "required";
+  return "unspecified";
+}
+
 export const syntheticProvider: AdaptationProvider = {
-  provider: "synthetic", model: "literal-v2",
+  provider: "synthetic", model: "literal-v3",
   async generate(input, { signal }) {
     signal.throwIfAborted();
-    const facts = input.facts.map(fact => ({ ...fact, searchable: searchableEvidence(fact.text) }));
+    const facts = input.facts.map(fact => ({ ...fact, searchable: searchableEvidence(fact.text, input.language) }));
     const requirements: ProposalOutput["requirements"] = [];
     const quotes = new Set<string>();
-    function add(quote: string, anchored = false) {
-      quotes.add(quote);
+    function evidenceFor(quote: string, professional = false) {
       const phrase = requirementPhrase(quote);
-      const evidenceIds = phrase.length >= 2 && !/^(requisitos?|qualificacoes|diferenciais|requirements|skills)$/.test(phrase)
-        ? facts.filter(fact => fact.searchable.includes(` ${phrase} `))
-          .slice(0, 4).map(fact => fact.id) : [];
-      if (anchored && !evidenceIds.length) return;
+      return phrase.length >= 2 ? facts.filter(fact => fact.searchable.includes(` ${phrase} `) &&
+        (!professional || fact.section === "experience" || /\b(desenvolvi|implementei|trabalhei|developed|implemented|built|worked)\b/.test(fact.searchable)))
+        .slice(0, 4).map(fact => fact.id) : [];
+    }
+    function add(quote: string, priority: ReturnType<typeof requirementPriority>, evidenceIds: string[], related: string[] = []) {
+      const key = requirementPhrase(quote);
+      if (quotes.has(key)) return;
+      quotes.add(key);
       requirements.push({
-        id: `r${requirements.length + 1}`, quote, evidenceIds, state: evidenceIds.length ? "evidenced" : "gap",
-        priority: /\b(desej[áa]vel|preferencial|preferred)\b/i.test(quote) ? "preferred" :
-          /\b(obrigat[óo]rio|required)\b/i.test(quote) ? "required" : "unspecified",
+        id: `r${requirements.length + 1}`, quote, priority, evidenceIds, state: evidenceIds.length ? "evidenced" : "gap",
+        ...(related.length ? { relatedEvidenceIds: related } : {}),
       });
     }
-    const parts = input.description.split(/\n|(?<=\.)\s+/).map(part => part.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, ""));
+    const parts = input.description.split(/\n|(?<=\.)\s+|\s+(?=(?:Experiência|Conhecimento|Familiaridade|Proficiência|Experience|Knowledge|Familiarity|Proficiency)\b)/u)
+      .map(part => part.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, ""));
     for (const quote of parts) {
-      if (!quote || quotes.has(quote)) continue;
-      const previous = requirements.length;
-      if (quote.length <= 500) add(quote);
-      if (requirements[previous]?.state === "evidenced" || !searchableEvidence(quote)) continue;
-      for (const [term] of quote.matchAll(technicalTerms)) {
-        if (!quotes.has(term)) add(term, true);
+      const phrase = requirementPhrase(quote);
+      if (!phrase || /^(requisitos?|qualificacoes|diferenciais|requirements|skills)$/.test(phrase)) continue;
+      const priority = requirementPriority(quote);
+      const professional = /^(experiencia|experience)\b/.test(quote.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+      const terms = [...quote.matchAll(technicalTerms)].map(([term]) => ({ term, evidence: evidenceFor(term) }));
+      const list = terms.length > 1 && !quote.includes("/") && terms.map(({ term }) => requirementPhrase(term)).join(" ") ===
+        phrase.replace(/\b(e|and)\b/g, " ").replace(/\s+/g, " ").trim();
+      if (list) {
+        for (const { term, evidence } of terms) {
+          const confirmed = professional ? evidenceFor(term, true) : evidence;
+          add(term, priority, confirmed, confirmed.length ? [] : evidence);
+        }
+        continue;
       }
+      const evidence = evidenceFor(quote, professional);
+      if (quote.length <= 500) add(quote, priority, evidence, evidence.length ? [] : [...new Set(terms.flatMap(term => term.evidence))].slice(0, 4));
+      if (!evidence.length) for (const item of terms) if (item.evidence.length) add(item.term, priority, item.evidence);
     }
     const ranked = requirements.sort((a, b) => Number(b.state === "evidenced") - Number(a.state === "evidenced"))
       .slice(0, proposalLimits.requirements).map((item, index) => ({ ...item, id: `r${index + 1}` }));
@@ -56,7 +75,7 @@ export const syntheticProvider: AdaptationProvider = {
       const first = !seen.has(fact.section);
       seen.add(fact.section);
       if (first || promoted.has(fact.section)) continue;
-      if (fact.section === "experience" || fact.section === "other") continue;
+      if (fact.section === "experience" || fact.section === "other" || fact.fromImport) continue;
       const links = ranked.filter(item => item.evidenceIds.includes(fact.id)).slice(0, 4);
       if (!links.length) continue;
       promoted.add(fact.section);

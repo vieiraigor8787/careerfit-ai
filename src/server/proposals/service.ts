@@ -4,7 +4,7 @@ import {
   prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
-import { isRevisionId, parseResumeContent } from "../../domain/resume";
+import { isRevisionId, organizeImportedCopy, parseResumeContent } from "../../domain/resume";
 import { externalInputFits, openRouterPromptVersion, openRouterTimeoutSeconds, prepareExternalInput } from "./openrouter";
 import { ProviderError, type AdaptationProvider, type ProviderUsage } from "./provider";
 
@@ -38,10 +38,11 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   ]);
   if (snapshot.error || revision.error) return { status: "unconfigured" };
   if (!snapshot.data || !revision.data) return { status: "unavailable" };
-  const base = parseResumeContent(revision.data.content_json);
-  if (!base) return { status: "unavailable" };
+  const savedBase = parseResumeContent(revision.data.content_json);
+  if (!savedBase) return { status: "unavailable" };
+  const { content: base, importedEvidence } = organizeImportedCopy(savedBase);
   if (snapshot.data.description_text.length > proposalLimits.description) return { status: "too_long" };
-  const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language);
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language, importedEvidence);
   const external = provider.provider === "openrouter";
   const input = external ? prepareExternalInput(prepared, base) : prepared;
   if (!input.facts.length) return { status: "no_facts" };

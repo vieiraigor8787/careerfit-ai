@@ -10,10 +10,10 @@ export function ChangeDetails({ change }: { change: ProposalPreview["changes"][n
   return (
     <dl>
       <dt>Antes</dt>
-      <dd className="resume-history">{change.before || "Sem resumo na base."}</dd>
+      <dd className="resume-history">{change.before || ("importedAddition" in change ? "Trecho fora do documento." : "Sem resumo na base.")}</dd>
       <dt>Sugestão</dt>
       <dd className="resume-history">{change.after}</dd>
-      <dt>Evidência na base</dt>
+      <dt>{"importedAddition" in change ? "Origem no currículo importado" : "Evidência na base"}</dt>
       <dd className="resume-history">{change.text}</dd>
     </dl>
   );
