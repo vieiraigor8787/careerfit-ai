@@ -8,6 +8,7 @@ const messages = new Map([
   ["configuracao", "O serviço de login ainda não foi configurado."],
   ["indisponivel", "O serviço de login está indisponível. Tente novamente em instantes."],
   ["limite", "Muitas tentativas em pouco tempo. Aguarde um pouco antes de tentar novamente."],
+  ["confirmacao", "Se você confirmou o e-mail, entre com a senha cadastrada. Se o link expirou, solicite um novo cadastro."],
 ]);
 
 export default async function LoginPage({
@@ -31,6 +32,7 @@ export default async function LoginPage({
         <input id="password" name="password" type="password" autoComplete="current-password" maxLength={1024} required />
         <button className="button" type="submit">Entrar</button>
       </form>
+      <p>Ainda não tem conta? <Link href="/cadastro">Criar conta</Link></p>
     </main>
   );
 }

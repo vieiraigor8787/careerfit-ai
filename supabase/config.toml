@@ -13,5 +13,13 @@ enabled = false
 
 [auth]
 site_url = "http://127.0.0.1:3000"
-enable_signup = false
+additional_redirect_urls = ["http://127.0.0.1:3000/auth/confirmacao"]
+enable_signup = true
 enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_confirmations = true
+
+[auth.email.template.confirmation]
+subject = "Confirme sua conta no CareerFit AI"
+content_path = "./supabase/templates/confirmation.html"

@@ -25,5 +25,5 @@ export function localSupabase() {
   const publicKey = local.PUBLISHABLE_KEY || local.ANON_KEY;
   const serverKey = local.SECRET_KEY || local.SERVICE_ROLE_KEY;
   assert.ok(publicKey && serverKey, "O Supabase local precisa fornecer as duas chaves.");
-  return { url, publicKey, serverKey };
+  return { url, publicKey, serverKey, mailpitUrl: local.MAILPIT_URL || local.INBUCKET_URL };
 }

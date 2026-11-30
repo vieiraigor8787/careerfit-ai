@@ -20,4 +20,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/login", "/painel/:path*"] };
+export const config = { matcher: ["/login", "/cadastro", "/painel/:path*"] };

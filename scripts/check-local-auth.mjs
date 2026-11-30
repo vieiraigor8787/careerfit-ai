@@ -31,10 +31,6 @@ async function account(label) {
 }
 
 try {
-  const blockedSignup = await anonymous.auth.signUp({ email: `careerfit-${testId}@example.com`, password });
-  if (!blockedSignup.error && blockedSignup.data.user) created.push(blockedSignup.data.user.id);
-  assert.equal(blockedSignup.error?.code, "signup_disabled",
-    `Cadastro respondeu com ${blockedSignup.error?.status ?? "sem status"} (${blockedSignup.error?.name ?? "sem erro"}).`);
   const blockedAnonymous = await anonymous.auth.signInAnonymously();
   if (!blockedAnonymous.error && blockedAnonymous.data.user) created.push(blockedAnonymous.data.user.id);
   assert.equal(blockedAnonymous.error?.code, "anonymous_provider_disabled",

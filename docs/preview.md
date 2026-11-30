@@ -5,10 +5,16 @@ A D14 usa o Render Free para o primeiro teste hospedado com dados sintéticos. O
 ## Configuração do preview
 
 1. Use um Web Service Docker no Render com o `Dockerfile` da raiz. Selecione **Free**, branch `main`, deploy manual e health check em `/api/health`. A imagem atende em `0.0.0.0` na porta `PORT`. Registre o commit e a região no smoke. [Deploy Docker](https://render.com/docs/docker) · [Web Services](https://render.com/docs/web-services) · [Health checks](https://render.com/docs/health-checks)
-2. Use o Supabase destinado ao preview. Confirme as migrações da versão, URL/Auth do ambiente e o bucket privado `resume-versions`. Desative novos cadastros e login anônimo no Supabase Auth e provisione duas contas com dados sintéticos. [Configuração do Supabase Auth](https://supabase.com/docs/guides/auth/general-configuration) · [Migrações](https://supabase.com/docs/guides/deployment/database-migrations)
+2. Use o Supabase destinado ao preview. Confirme as migrações da versão, o login anônimo desativado e o bucket privado `resume-versions`. Provisione duas contas com dados sintéticos para testar isolamento. [Configuração do Supabase Auth](https://supabase.com/docs/guides/auth/general-configuration) · [Migrações](https://supabase.com/docs/guides/deployment/database-migrations)
 3. No ambiente do serviço, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` do preview. Guarde `SUPABASE_SECRET_KEY` no gerenciador de variáveis do Render. Comece com `AI_PROVIDER=synthetic`, `JOB_URL_IMPORT_ENABLED=false` e `PREVIEW_LOW_CPU=true`. Essa última opção usa 15 segundos para a extração de arquivos e 60 segundos para o renderizador de PDF, dentro da reserva de 90 segundos. Antes de ativar o OpenRouter, configure a chave e revise o orçamento e a janela de geração. [Variáveis do Render](https://render.com/docs/configure-environment-variables) · [Pipeline de IA](ai-pipeline.md)
 
 O build usa arquivos do repositório e pacotes públicos. As variáveis do Supabase são lidas na execução do servidor e os arquivos do ambiente local ficam fora do contexto do Docker. O serviço do Render oferece uma URL HTTPS, e a autorização do app restringe os dados aos usuários provisionados. A resposta de health check só confirma que o processo atende a HTTP.
+
+## Cadastro com e-mail
+
+No Supabase, habilite cadastro, mantenha confirmação obrigatória e adicione `https://careerfit-ai-preview.onrender.com/auth/confirmacao` à lista de URLs permitidas. O template **Confirm signup** deve usar `{{ .ConfirmationURL }}`. No Render, declare `AUTH_SIGNUP_ORIGIN=https://careerfit-ai-preview.onrender.com` e `AUTH_EMAIL_SIGNUP_ENABLED=true` e implante o commit com a página `/cadastro`. [Templates de e-mail](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+O SMTP padrão do Supabase permite testes com os e-mails da equipe do projeto. Cadastros com outros destinatários requerem SMTP próprio. O Mailpit recebe as mensagens no desenvolvimento local. [SMTP do Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
 
 ## Reproduzir localmente
 

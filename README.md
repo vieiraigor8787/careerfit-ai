@@ -15,7 +15,7 @@ npm run dev
 
 Abra [a aplicação local](http://127.0.0.1:3000). A rota `GET /api/health` verifica se o servidor Next.js responde.
 
-A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` no `.env.local` ou no `.env`. Use uma conta provisionada no Supabase configurado. O login da aplicação usa a sessão do usuário e a chave pública.
+A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` no `.env.local` ou no `.env`. Em **Entrar → Criar conta**, informe e-mail e senha. O link de confirmação local chega ao Mailpit em `http://127.0.0.1:54324`. Depois de confirmar, a sessão dá acesso ao painel. [Cadastro no preview](docs/preview.md#cadastro-com-e-mail)
 
 No painel, abra **Currículo base**. Importe PDF textual ou DOCX de até 5 MiB, ou cole o texto diretamente. Revise o conteúdo e confirme para gravar uma revisão. O histórico permite abrir e reativar uma revisão anterior.
 
@@ -39,7 +39,7 @@ npx playwright install chromium --only-shell
 
 ### Testar o login em um ambiente isolado
 
-Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local mantém cadastro público e anônimo desativados. Use a URL e a chave pública do banco local ao testar a interface. O teste de integração provisiona duas contas fictícias temporárias no ambiente local.
+Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na raiz. A configuração local exige confirmação de e-mail e mantém login anônimo desativado. Use a URL e a chave pública do banco local ao testar a interface. Em um build de produção, habilite o formulário com `AUTH_EMAIL_SIGNUP_ENABLED=true` apenas depois de configurar o envio do link no Supabase. As integrações usam contas fictícias temporárias.
 
 | Comando | O que verifica |
 | --- | --- |
@@ -47,7 +47,7 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | `npm run typecheck` | Tipos da aplicação e das rotas |
 | `npm test` | Testes automatizados com Vitest |
 | `npm run test:auth` | Login, isolamento, histórico e ativação no Supabase local com as migrações aplicadas |
-| `npm run test:security` | Rotas privadas, limites, downloads, integridade e exclusão de dados sintéticos no build local |
+| `npm run test:security` | Cadastro por link, rotas privadas, downloads, integridade e exclusão no build local |
 | `npm run check` | Lint, tipos e testes em sequência |
 | `npm run build` | Build de produção |
 | `npm start` | Serve o build de produção |

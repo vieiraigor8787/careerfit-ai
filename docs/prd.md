@@ -21,7 +21,7 @@ Igor e a esposa precisam adaptar currículos para vagas específicas com menos t
 
 | ID | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF01 | Acesso privado | Duas contas entram e saem de forma independente. Cadastro público fica desabilitado. A segunda conta não consegue consultar nem baixar registros da primeira, mesmo com seus identificadores. |
+| RF01 | Contas e acesso privado | Uma pessoa cria a conta com e-mail e senha e confirma o endereço pelo link recebido antes de entrar. Duas contas entram e saem de forma independente. A segunda conta não consegue consultar nem baixar registros da primeira, mesmo com seus identificadores. |
 | RF02 | Base confirmada | Importação de DOCX e PDF textual tem fixture de referência. Colagem continua disponível se o parser falhar. A pessoa corrige campos, confirma a revisão e consegue ativar outra revisão sem alterar a anterior. A ação de adaptar exige base confirmada. |
 | RF03 | Entrada da vaga | Uma vaga pública de fonte suportada preenche texto editável. URL não suportada, exige login, bloqueada ou vazia abre o fluxo manual. O texto confirmado fica preservado em um snapshot. |
 | RF04 | Sugestão fundamentada | A mesma base confirmada gera redações distintas para duas vagas com evidências relevantes diferentes. Cada sugestão tem antes, depois e origem. Uma exigência sem evidência aparece como lacuna. Experiência transferível aparece com seu nome real e com o requisito faltante ainda visível. |

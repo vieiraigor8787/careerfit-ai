@@ -9,12 +9,15 @@ import { parse } from "parse5";
 import { localSupabase } from "./local-supabase.mjs";
 
 assert.ok(existsSync(".next/BUILD_ID"), "Execute npm run build antes de verificar as rotas de produção.");
-const { url, publicKey, serverKey } = localSupabase();
+const { url, publicKey, serverKey, mailpitUrl } = localSupabase();
+const mailpit = new URL(mailpitUrl || "http://127.0.0.1:54324");
+assert.equal(mailpit.hostname, "127.0.0.1", "Use a caixa Mailpit local.");
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url.origin, serverKey, options);
 const bucket = admin.storage.from("resume-versions");
 const created = new Set();
 const objects = [];
+const messages = [];
 const token = randomBytes(8).toString("hex");
 const summary = `Resumo privado da fixture ${token}`;
 const description = `React\nSQL\nRequisito privado da fixture ${token}`;
@@ -23,7 +26,8 @@ const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml
 const next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0"], {
   env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_SUPABASE_URL: url.origin,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicKey, SUPABASE_SECRET_KEY: serverKey,
-    AI_PROVIDER: "synthetic", OPENROUTER_API_KEY: "", AI_MODEL: "", JOB_URL_IMPORT_ENABLED: "true" },
+    AI_PROVIDER: "synthetic", OPENROUTER_API_KEY: "", AI_MODEL: "", JOB_URL_IMPORT_ENABLED: "true", AUTH_EMAIL_SIGNUP_ENABLED: "true",
+    AUTH_SIGNUP_ORIGIN: "http://127.0.0.1:3000" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const stopped = once(next, "close");
@@ -62,6 +66,26 @@ async function appOrigin() {
   throw new Error("O build local não iniciou para verificar as rotas.");
 }
 
+async function registrationLink(email) {
+  const search = new URL("/api/v1/search", mailpit);
+  search.searchParams.set("query", `to:${email}`);
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    const results = await fetch(search, { signal: AbortSignal.timeout(2000) });
+    assert.ok(results.ok, "A caixa Mailpit local não respondeu.");
+    const [message] = (await results.json()).messages;
+    if (message) {
+      messages.push(message.ID);
+      const body = await fetch(new URL(`/api/v1/message/${message.ID}`, mailpit), { signal: AbortSignal.timeout(2000) });
+      const link = (await body.json()).HTML?.match(/href="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&");
+      assert.ok(link, "O e-mail de cadastro não contém o link.");
+      return new URL(link);
+    }
+    await delay(150);
+  }
+  throw new Error("O Mailpit não recebeu o e-mail de confirmação.");
+}
+
 try {
   const origin = await appOrigin();
   const request = (path, cookie = "", init = {}) => fetch(`${origin}${path}`, {
@@ -97,6 +121,47 @@ try {
     assert.ok(cookies.length > 0 && cookies.every(value => /;\s*HttpOnly\b/i.test(value) && /;\s*SameSite=Lax\b/i.test(value)));
     return { user, db, session, cookie: cookies.map(value => value.split(";")[0]).join("; "), password };
   }
+
+  const signupEmail = `careerfit-http-${token}-cadastro@example.com`;
+  const signupPassword = randomBytes(24).toString("base64url");
+  const registration = await privateResponse(request("/cadastro"), 200);
+  const form = actionFields(await registration.text());
+  form.set("email", signupEmail);
+  form.set("password", signupPassword);
+  const submitted = await privateResponse(request("/cadastro", "", { method: "POST", headers: { origin }, body: form }), 303);
+  const { users } = success(await admin.auth.admin.listUsers({ perPage: 1000 }));
+  const newUser = users.find(user => user.email === signupEmail);
+  if (newUser) created.add(newUser.id);
+  assert.ok(newUser && !newUser.email_confirmed_at, "O cadastro deve aguardar a confirmação do e-mail.");
+  assert.equal(submitted.headers.get("location"), "/cadastro?estado=email");
+  const flowCookies = submitted.headers.getSetCookie().filter(value => value.startsWith("sb-") && !value.split(";")[0].endsWith("="));
+  assert.ok(flowCookies.some(value => value.includes("-code-verifier=")));
+  const verifier = flowCookies.map(value => value.split(";")[0]).join("; ");
+  assert.ok(!submitted.headers.getSetCookie().some(value => /^sb-.*-auth-token=/.test(value)));
+  const beforeConfirmation = await createClient(url.origin, publicKey, options).auth.signInWithPassword({
+    email: signupEmail, password: signupPassword,
+  });
+  assert.equal(beforeConfirmation.error?.code, "email_not_confirmed");
+  const link = await registrationLink(signupEmail);
+  assert.equal(link.origin, url.origin);
+  assert.equal(link.pathname, "/auth/v1/verify");
+  const verified = await fetch(link, { redirect: "manual", signal: AbortSignal.timeout(4000) });
+  assert.ok([302, 303, 307].includes(verified.status));
+  const callback = new URL(verified.headers.get("location"));
+  assert.equal(callback.origin, "http://127.0.0.1:3000");
+  assert.equal(callback.pathname, "/auth/confirmacao");
+  const confirmationPath = callback.pathname + callback.search;
+  const invalidConfirmation = await privateResponse(request("/auth/confirmacao?code=invalido&next=https://example.com"), 303);
+  assert.equal(invalidConfirmation.headers.get("location"), "/login?estado=confirmacao");
+  const confirmed = await privateResponse(request(confirmationPath, verifier), 303);
+  assert.equal(confirmed.headers.get("location"), "/painel");
+  const registeredCookie = confirmed.headers.getSetCookie().filter(value => value.startsWith("sb-") && !value.split(";")[0].endsWith("="))
+    .map(value => value.split(";")[0]).join("; ");
+  assert.ok(registeredCookie);
+  await privateResponse(request("/painel", registeredCookie), 200);
+  await privateResponse(request("/cadastro", registeredCookie), 307);
+  const repeated = await privateResponse(request(confirmationPath, verifier), 303);
+  assert.equal(repeated.headers.get("location"), "/login?estado=confirmacao");
 
   const first = await account("a");
   const second = await account("b");
@@ -206,14 +271,17 @@ try {
   }
   assert.ok(success(await second.db.auth.getUser()).user.id === second.user.id);
 
-  const privateValues = [token, summary, description, serverKey, publicKey, ...Object.values(keys),
+  const privateValues = [token, summary, description, signupPassword, verifier, callback.searchParams.get("code"), serverKey, publicKey, ...Object.values(keys),
     first.password, second.password, first.session.access_token, second.session.access_token,
     ...[a, b].flatMap(value => value.split("; ").map(cookie => cookie.slice(cookie.indexOf("=") + 1)))];
   assert.ok(privateValues.every(value => !logs.includes(value)), "O log do Next.js incluiu um dado reservado da fixture.");
-  console.log("HTTP local: sessão, cache, origem, limites, downloads privados, integridade e exclusão verificados.");
+  console.log("HTTP local: cadastro por link, sessão, cache, origem, limites, downloads privados, integridade e exclusão verificados.");
 } finally {
   next.kill("SIGTERM");
   await stopped;
   if (objects.length) success(await bucket.remove(objects));
   for (const user of created) success(await admin.auth.admin.deleteUser(user));
+  if (messages.length) await fetch(new URL("/api/v1/messages", mailpit), {
+    method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ IDs: messages }), signal: AbortSignal.timeout(2000),
+  });
 }
