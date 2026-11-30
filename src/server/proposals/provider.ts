@@ -17,6 +17,32 @@ export class ProviderError extends Error {
 
 const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git|APIs?|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
 
+// Recover standalone technologies omitted by the model, using only literal positive evidence.
+export function supplementLiteralRequirements(output: ProposalOutput, input: ProposalInput): ProposalOutput {
+  const requirements = [...output.requirements];
+  const seen = new Set(requirements.map(item => requirementPhrase(item.quote)));
+  const facts = input.facts
+    .map(fact => ({ ...fact, searchable: searchableEvidence(fact.text, input.language) }))
+    .sort((a, b) => Number(b.section === "experience") - Number(a.section === "experience"));
+
+  for (const line of input.description.split("\n")) {
+    if (requirements.length === proposalLimits.requirements) break;
+    const quote = line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, "");
+    const term = [...quote.matchAll(technicalTerms)].find(match => match[0] === quote);
+    if (!term) continue;
+    const phrase = requirementPhrase(quote);
+    if (seen.has(phrase)) continue;
+    const evidenceIds = facts.filter(fact => fact.searchable.includes(` ${phrase} `)).slice(0, 2).map(fact => fact.id);
+    if (!evidenceIds.length) continue;
+    const id = Array.from({ length: proposalLimits.requirements }, (_, index) => `r${index + 1}`)
+      .find(candidate => !requirements.some(item => item.id === candidate));
+    if (!id) break;
+    requirements.push({ id, quote, priority: "unspecified", state: "evidenced", evidenceIds });
+    seen.add(phrase);
+  }
+  return { ...output, requirements };
+}
+
 function requirementPriority(quote: string) {
   if (/\b(desej[áa]vel|preferencial|preferred)\b/i.test(quote)) return "preferred";
   if (/\b(obrigat[óo]rio|required)\b/i.test(quote)) return "required";

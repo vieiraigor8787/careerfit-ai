@@ -1,4 +1,4 @@
-import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalLanguage, type ProposalOutput } from "./proposal";
+import { externalProposalSchemaVersion, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalLanguage, type ProposalOutput } from "./proposal";
 
 function normalize(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9+#.]+/g, " ").trim();
@@ -20,23 +20,34 @@ export function searchableEvidence(text: string, language: ProposalLanguage): st
 }
 
 export function groundExternalProposal(output: ProposalOutput, input: ProposalInput): ProposalOutput {
-  const facts = new Map(input.facts.map(fact => [fact.id, searchableEvidence(fact.text, input.language)]));
+  const facts = new Map(input.facts.map(fact => [fact.id, { ...fact, searchable: searchableEvidence(fact.text, input.language) }]));
+  const modern = output.schemaVersion === externalProposalSchemaVersion;
   const requirements = output.requirements.map(requirement => {
     if (requirement.state === "gap") return requirement;
     const phrase = requirementPhrase(requirement.quote);
-    const evidenceIds = phrase.length >= 2 ? requirement.evidenceIds.filter(id => facts.get(id)?.includes(` ${phrase} `)) : [];
-    return { ...requirement, evidenceIds, state: evidenceIds.length ? "evidenced" as const : "gap" as const };
+    const matching = phrase.length >= 2 ? requirement.evidenceIds.filter(id => facts.get(id)?.searchable.includes(` ${phrase} `)) : [];
+    const experienceRequired = modern && /^(?:[\d+]+\s+(?:anos?|years?)\s+(?:de|of)\s+)?(?:experiencia|experience)\b/.test(normalize(requirement.quote));
+    const evidenceIds = experienceRequired ? matching.filter(id => facts.get(id)?.section === "experience" ||
+      /\b(desenvolvi|implementei|trabalhei|developed|implemented|built|worked)\b/.test(facts.get(id)?.searchable ?? "")) : matching;
+    if (evidenceIds.length) return { ...requirement, evidenceIds };
+    return { ...requirement, evidenceIds: [], state: "gap" as const, ...(matching.length ? { relatedEvidenceIds: matching } : {}) };
   });
   const byId = new Map(requirements.map(item => [item.id, item]));
   const changes = output.changes.flatMap(change => {
-    const requirementIds = change.requirementIds.filter(id => byId.get(id)?.evidenceIds.includes(change.factId));
-    return requirementIds.length ? [{ ...change, requirementIds }] : [];
+    const grounded = (factId: string) => change.requirementIds.some(id => byId.get(id)?.evidenceIds.includes(factId));
+    if (!grounded(change.factId)) return [];
+    const supportingFactIds = (change.supportingFactIds ?? []).filter(grounded);
+    const requirementIds = change.requirementIds.filter(id =>
+      byId.get(id)?.evidenceIds.some(factId => factId === change.factId || supportingFactIds.includes(factId)));
+    return [{ id: change.id, operation: change.operation, factId: change.factId, requirementIds,
+      ...(supportingFactIds.length ? { supportingFactIds } : {}) }];
   });
   return { ...output, requirements, changes };
 }
 
 export function addTextChanges(output: ProposalOutput, input: ProposalInput): ProposalOutput {
-  if (output.schemaVersion !== 2) return output;
+  if (output.schemaVersion === 1) return output;
+  const modern = output.schemaVersion === externalProposalSchemaVersion;
   const changes = [...output.changes];
   const facts = new Map(input.facts.map(fact => [fact.id, fact]));
   const targets = new Set(changes.map(change => change.operation === "focus_summary" ? "summary" : facts.get(change.factId)?.section));
@@ -53,6 +64,21 @@ export function addTextChanges(output: ProposalOutput, input: ProposalInput): Pr
     if (!selected) continue;
     changes.push(selected);
     targets.add(operation === "focus_summary" ? "summary" : facts.get(selected.factId)?.section);
+  }
+  const summaryIndex = changes.findIndex(change => change.operation === "focus_summary");
+  const summary = changes[summaryIndex];
+  if (modern && summary && !summary.supportingFactIds?.length) {
+    for (const requirement of requirements) {
+      if (summary.requirementIds.includes(requirement.id) || summary.requirementIds.length === 4) continue;
+      const secondary = requirement.evidenceIds.find(factId => factId !== summary.factId &&
+        proposalTextReplacement({ ...summary, factId, requirementIds: [requirement.id] }, input, output.requirements));
+      if (!secondary) continue;
+      const combined = { ...summary, supportingFactIds: [secondary], requirementIds: [...summary.requirementIds, requirement.id] };
+      if (proposalTextReplacement(combined, input, output.requirements)) {
+        changes[summaryIndex] = combined;
+        break;
+      }
+    }
   }
   if (changes.length < proposalLimits.changes && !changes.some(change => change.operation === "include_imported_fact")) {
     const onlyImported = requirements.find(item => item.evidenceIds.length && item.evidenceIds.every(id => facts.get(id)?.fromImport));

@@ -5,11 +5,11 @@ import { isRevisionId, organizeImportedCopy, parseResumeContent } from "../../do
 import { isReviewHash, parseAcceptedIds, readReviewContent, type ApprovedVersion, type SavedReview } from "../../domain/review";
 import { isSameOriginRequest, readLimitedBody } from "../request";
 import { getSessionClient } from "../supabase";
-import { prepareExternalInput } from "./openrouter";
+import { openRouterPromptVersion, prepareExternalInput } from "./openrouter";
 
 export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
-const organizedBaseVersions = new Set(["proposal-v3", "openrouter-v6"]);
+const organizedBaseVersions = new Set(["proposal-v3", "openrouter-v6", openRouterPromptVersion]);
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
   if (!data) return null;
@@ -47,7 +47,7 @@ export async function getReviewMaterial(db: SupabaseClient, proposalId: string) 
     : { content: savedBase, importedEvidence: [] };
 
   const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence);
-  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base) : prepared;
+  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, proposal.prompt_version === openRouterPromptVersion) : prepared;
   const output = validateProposal(proposal.output_json, input);
   if (!output) return { status: "unavailable" as const };
   return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, organizedImport: base !== savedBase };

@@ -1,12 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addTextChanges, groundExternalProposal } from "../../domain/evidence";
 import {
-  prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
+  externalProposalSchemaVersion, prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, organizeImportedCopy, parseResumeContent } from "../../domain/resume";
 import { externalInputFits, openRouterPromptVersion, openRouterTimeoutSeconds, prepareExternalInput } from "./openrouter";
-import { ProviderError, type AdaptationProvider, type ProviderUsage } from "./provider";
+import { ProviderError, supplementLiteralRequirements, type AdaptationProvider, type ProviderUsage } from "./provider";
+
+function schemaFor(provider: AdaptationProvider) {
+  return provider.provider === "openrouter" ? externalProposalSchemaVersion : proposalSchemaVersion;
+}
 
 export async function runProvider(input: ProposalInput, provider: AdaptationProvider) {
   const started = performance.now();
@@ -17,10 +21,12 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
   });
   try {
     const timeoutSeconds = provider.provider === "openrouter" ? openRouterTimeoutSeconds : proposalLimits.seconds;
-    const result = await provider.generate(input, { signal: AbortSignal.timeout(timeoutSeconds * 1000), schemaVersion: proposalSchemaVersion });
+    const schemaVersion = schemaFor(provider);
+    const result = await provider.generate(input, { signal: AbortSignal.timeout(timeoutSeconds * 1000), schemaVersion });
     const valid = validateProposal(result.content, input, provider.provider === "openrouter" ? "provider" : "strict");
-    if (!valid || valid.schemaVersion !== proposalSchemaVersion) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
-    const grounded = provider.provider === "openrouter" ? groundExternalProposal(valid, input) : valid;
+    if (!valid || valid.schemaVersion !== schemaVersion) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
+    const grounded = provider.provider === "openrouter"
+      ? supplementLiteralRequirements(groundExternalProposal(valid, input), input) : valid;
     const output = addTextChanges(grounded, input);
     return { output, failure: null, metrics: metrics("success", result.usage) };
   } catch (error) {
@@ -52,7 +58,7 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   const reservation = await writer.rpc("reserve_adaptation_proposal", {
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
-    p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
+    p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: schemaFor(provider),
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {

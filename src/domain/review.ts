@@ -1,4 +1,4 @@
-import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
+import { externalProposalSchemaVersion, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
 
 const changeId = /^c[1-9]\d?$/;
@@ -36,7 +36,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   const changes = output.changes.filter(change => accepted.includes(change.id));
   if (changes.length !== accepted.length) return null;
   const content = { ...base };
-  const sections = new Set<string>();
+  const targets = new Set<string>();
   let imported: { section: keyof ResumeContent; text: string } | undefined;
 
   for (const change of changes) {
@@ -49,8 +49,10 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     }
     if (target.fromImport) return null;
     const section = change.operation === "focus_summary" ? "summary" : target.section;
-    if (sections.has(section)) return null;
-    sections.add(section);
+    const targetKey = output.schemaVersion === externalProposalSchemaVersion && change.operation === "rewrite_fact" &&
+      section === "experience" ? target.id : section;
+    if (targets.has(targetKey)) return null;
+    targets.add(targetKey);
     const lines = content[target.section].split("\n");
     if (change.operation !== "promote_fact") {
       const line = Number(target.id.split(":")[1]) - 1;
