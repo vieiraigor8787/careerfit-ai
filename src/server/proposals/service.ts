@@ -5,7 +5,7 @@ import {
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, parseResumeContent } from "../../domain/resume";
-import { externalInputFits, openRouterPromptVersion, prepareExternalInput } from "./openrouter";
+import { externalInputFits, openRouterPromptVersion, openRouterTimeoutSeconds, prepareExternalInput } from "./openrouter";
 import { ProviderError, type AdaptationProvider, type ProviderUsage } from "./provider";
 
 export async function runProvider(input: ProposalInput, provider: AdaptationProvider) {
@@ -16,8 +16,9 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
     outputTokens: usage?.outputTokens ?? null, costUsd: usage?.costUsd ?? null,
   });
   try {
-    const result = await provider.generate(input, { signal: AbortSignal.timeout(proposalLimits.seconds * 1000), schemaVersion: proposalSchemaVersion });
-    const valid = validateProposal(result.content, input);
+    const timeoutSeconds = provider.provider === "openrouter" ? openRouterTimeoutSeconds : proposalLimits.seconds;
+    const result = await provider.generate(input, { signal: AbortSignal.timeout(timeoutSeconds * 1000), schemaVersion: proposalSchemaVersion });
+    const valid = validateProposal(result.content, input, provider.provider === "openrouter" ? "provider" : "strict");
     if (!valid || valid.schemaVersion !== proposalSchemaVersion) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
     const grounded = provider.provider === "openrouter" ? groundExternalProposal(valid, input) : valid;
     const output = addTextChanges(grounded, input);

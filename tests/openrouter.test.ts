@@ -36,7 +36,9 @@ describe("OpenRouter", () => {
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
     const body = JSON.parse(String(request?.body));
-    expect(body).toMatchObject({ max_completion_tokens: 6000, response_format: { type: "json_schema", json_schema: { strict: true } },
+    expect(body).not.toHaveProperty("max_completion_tokens");
+    expect(body).not.toHaveProperty("max_tokens");
+    expect(body).toMatchObject({ response_format: { type: "json_schema", json_schema: { strict: true } },
       provider: { zdr: true, data_collection: "deny", require_parameters: true, max_price: { prompt: 0.5, completion: 2, request: 0 } },
       plugins: [{ id: "auto-router", cost_tier: "low", excluded_models: ["deepseek/deepseek-v4.1-flash-1017"] }],
       reasoning: { effort: "low", exclude: true },
@@ -53,7 +55,8 @@ describe("OpenRouter", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(supplied));
     const { output } = await runProvider(input, createOpenRouterProvider("ficticio", "openrouter/free", fetcher));
     const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
-    expect(body.max_completion_tokens).toBe(2000);
+    expect(body).not.toHaveProperty("max_completion_tokens");
+    expect(body).not.toHaveProperty("max_tokens");
     expect(body.reasoning).toBeUndefined();
     expect(body.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
     if (!output) throw Error("Proposta esperada");
@@ -69,6 +72,21 @@ describe("OpenRouter", () => {
     const { output } = await runProvider(input, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
     expect(output?.requirements.map(item => item.state)).toEqual(["gap", "gap"]);
     expect(output?.changes).toEqual([]);
+  });
+
+  it("aproveita requisitos válidos e descarta sugestões ligadas a requisitos inválidos", async () => {
+    const invalid = { ...supplied.requirements[1], id: "r3", quote: "Especialista em React" };
+    const candidate = { ...supplied, requirements: [...supplied.requirements, invalid], changes: [
+      { ...supplied.changes[0], id: "c2", requirementIds: ["r3"] }, ...supplied.changes,
+    ] };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(candidate))
+      .mockResolvedValueOnce(response({ ...candidate, requirements: [invalid] }));
+    const provider = createOpenRouterProvider("ficticio", "openrouter/auto", fetcher);
+    const result = await runProvider(input, provider);
+    expect(result.output?.requirements.map(item => item.id)).toEqual(["r1", "r2"]);
+    expect(result.output?.changes).toContainEqual(supplied.changes[0]);
+    expect(result.output?.changes.some(change => change.requirementIds.includes("r3"))).toBe(false);
+    await expect(runProvider(input, provider)).resolves.toMatchObject({ output: null, failure: "invalid_output" });
   });
 
   it("rejeita redação livre retornada pelo provedor e normaliza as falhas", async () => {

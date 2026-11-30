@@ -61,11 +61,12 @@ function knownIds(value: unknown, allowed: Set<string>, max: number): value is s
     value.every(id => typeof id === "string" && allowed.has(id));
 }
 
-export function validateProposal(value: unknown, input: ProposalInput): ProposalOutput | null {
+export function validateProposal(value: unknown, input: ProposalInput, mode: "strict" | "provider" = "strict"): ProposalOutput | null {
+  const discardInvalid = mode === "provider";
   if (!record(value) || Object.keys(value).some(key => !["schemaVersion", "requirements", "changes"].includes(key)) ||
     (value.schemaVersion !== 1 && value.schemaVersion !== proposalSchemaVersion) || !Array.isArray(value.requirements) ||
-    !value.requirements.length || value.requirements.length > proposalLimits.requirements ||
-    !Array.isArray(value.changes) || value.changes.length > proposalLimits.changes) return null;
+    !Array.isArray(value.changes) || (discardInvalid && value.schemaVersion !== proposalSchemaVersion) ||
+    (!discardInvalid && (value.requirements.length > proposalLimits.requirements || value.changes.length > proposalLimits.changes))) return null;
   const factIds = new Set(input.facts.map(fact => fact.id));
   const requirements = new Map<string, Requirement>();
   for (const item of value.requirements) {
@@ -76,9 +77,14 @@ export function validateProposal(value: unknown, input: ProposalInput): Proposal
       typeof quote !== "string" || quote !== quote.trim() || !quote || quote.length > 500 || !input.description.includes(quote) ||
       (state !== "evidenced" && state !== "gap") || !knownIds(evidenceIds, factIds, 4) ||
       (state === "evidenced") !== (evidenceIds.length > 0) ||
-      !knownIds(relatedEvidenceIds, factIds, 4) || (state === "evidenced" && relatedEvidenceIds.length > 0)) return null;
+      !knownIds(relatedEvidenceIds, factIds, 4) || (state === "evidenced" && relatedEvidenceIds.length > 0)) {
+      if (discardInvalid) continue;
+      return null;
+    }
+    if (requirements.size === proposalLimits.requirements) continue;
     requirements.set(id, { id, priority, quote, state, evidenceIds, ...(relatedEvidenceIds.length ? { relatedEvidenceIds } : {}) });
   }
+  if (!requirements.size) return null;
   const requirementIds = new Set(requirements.keys());
   const changes: Change[] = [];
   const changedSections = new Set<Section>();
@@ -88,7 +94,11 @@ export function validateProposal(value: unknown, input: ProposalInput): Proposal
     if (typeof id !== "string" || !/^c[1-9]\d?$/.test(id) || changes.some(change => change.id === id) ||
       (operation !== "promote_fact" && (value.schemaVersion !== 2 || (operation !== "focus_summary" && operation !== "rewrite_fact"))) ||
       typeof factId !== "string" || !knownIds(links, requirementIds, 4) || !links.length ||
-      !links.every(requirementId => requirements.get(requirementId)?.evidenceIds.includes(factId))) return null;
+      !links.every(requirementId => requirements.get(requirementId)?.evidenceIds.includes(factId))) {
+      if (discardInvalid) continue;
+      return null;
+    }
+    if (changes.length === proposalLimits.changes) continue;
     const index = input.facts.findIndex(fact => fact.id === factId);
     const fact = input.facts[index];
     if (!fact) return null;
