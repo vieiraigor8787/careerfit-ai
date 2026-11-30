@@ -12,6 +12,7 @@ export function readUpload(request: Request): Promise<Uint8Array | null> {
 }
 
 export async function importFile(bytes: Uint8Array, format: "pdf" | "docx"): Promise<ImportResult> {
+  const timeout = process.env.PREVIEW_LOW_CPU === "true" ? 15000 : 5000;
   return new Promise((resolve) => {
     const worker = new Worker(join(process.cwd(), "src/server/resume/extraction-worker.mjs"), {
       workerData: { bytes, format },
@@ -33,7 +34,7 @@ export async function importFile(bytes: Uint8Array, format: "pdf" | "docx"): Pro
       resolve(result);
     };
     const fallback: ImportResult = { status: "manual_required" };
-    const deadline = setTimeout(() => finish(fallback), 5000);
+    const deadline = setTimeout(() => finish(fallback), timeout);
     worker.once("message", finish);
     worker.once("error", () => finish(fallback));
     worker.once("exit", () => finish(fallback));

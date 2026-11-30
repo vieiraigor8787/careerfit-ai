@@ -21,7 +21,7 @@ No painel, abra **Currículo base**. Importe PDF textual ou DOCX de até 5 MiB, 
 
 Em **Vagas**, cole a descrição ou leia um link do portal da cvortex na Sólides. Revise e confirme o texto para guardar uma versão. O histórico conserva as versões anteriores. A colagem funciona com a leitura de links desabilitada. Para habilitar a leitura em um ambiente Node.js com a saída de rede verificada, defina `JOB_URL_IMPORT_ENABLED=true`.
 
-Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste** na vaga. A proposta mostra trechos em comum, lacunas e sugestões de ordem. Use `AI_PROVIDER=synthetic` ou deixe a configuração de provedor vazia. Para registrar propostas localmente, configure `SUPABASE_SECRET_KEY` no `.env.local` com a chave **Secret** do Supabase local. A chave é usada pelo servidor para gravar a saída validada e permanece fora das variáveis `NEXT_PUBLIC_*`.
+Use `AI_PROVIDER=synthetic` ou deixe a configuração de provedor vazia para testar com regras locais. Para registrar propostas localmente, configure `SUPABASE_SECRET_KEY` no `.env.local` com a chave **Secret** do Supabase local. A chave é usada pelo servidor para gravar a saída validada e permanece fora das variáveis `NEXT_PUBLIC_*`.
 
 Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUTER_API_KEY` no ambiente do servidor. Com `AI_MODEL` vazio, o OpenRouter escolhe o modelo com `openrouter/auto` na faixa de custo baixa. Para fixar um modelo, defina seu identificador em `AI_MODEL`. A tela pede consentimento antes de cada envio.
 
@@ -64,6 +64,7 @@ Com a CLI oficial do Supabase e o Docker em execução, rode `supabase start` na
 | [Segurança](docs/security.md) | Acesso, isolamento, entrada de URLs e privacidade |
 | [Testes](docs/testing.md) | Fixtures, casos críticos, CI e critérios de lançamento |
 | [Deploy e custos](docs/deployment-costs.md) | Verificação oficial, decisão de runtime e orçamento |
+| [Preview Docker e Render](docs/preview.md) | Configuração do ambiente de teste e verificação hospedada |
 | [Validação de runtime](docs/runtime-validation.md) | Testes do app em Linux e Cloudflare Workers, com decisão para o piloto |
 | [Roadmap por entregas](docs/roadmap.md) | Tarefas para o Codex, dependências e condições para publicar |
 

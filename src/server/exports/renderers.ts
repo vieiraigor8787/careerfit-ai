@@ -24,19 +24,22 @@ p { margin: 0 0 2pt; white-space: pre-wrap; orphans: 2; widows: 2; }
 </style></head><body><main><header><h1>${escapeHtml(document.name)}</h1>${contact}</header>${sections}</main></body></html>`;
 }
 
-export async function renderPdf(document: ResumeDocument, signal = AbortSignal.timeout(30000)) {
-  const browser = await chromium.launch({ timeout: 12000 });
+export async function renderPdf(document: ResumeDocument, signal?: AbortSignal) {
+  const lowCpu = process.env.PREVIEW_LOW_CPU === "true";
+  const timeout = lowCpu ? 30000 : 12000;
+  const deadline = signal ?? AbortSignal.timeout(lowCpu ? 60000 : 30000);
+  const browser = await chromium.launch({ timeout });
   const cancel = () => { void browser.close().catch(() => {}); };
   try {
-    signal.throwIfAborted();
-    signal.addEventListener("abort", cancel, { once: true });
+    deadline.throwIfAborted();
+    deadline.addEventListener("abort", cancel, { once: true });
     const context = await browser.newContext({ javaScriptEnabled: false, serviceWorkers: "block" });
     await context.route("**/*", route => route.abort());
     const page = await context.newPage();
-    await page.setContent(resumeHtml(document), { waitUntil: "load", timeout: 12000 });
+    await page.setContent(resumeHtml(document), { waitUntil: "load", timeout });
     return await page.pdf({ preferCSSPageSize: true, tagged: true });
   } finally {
-    signal.removeEventListener("abort", cancel);
+    deadline.removeEventListener("abort", cancel);
     await browser.close();
   }
 }
