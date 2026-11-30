@@ -36,9 +36,10 @@ describe("OpenRouter", () => {
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
     const body = JSON.parse(String(request?.body));
-    expect(body).toMatchObject({ max_completion_tokens: 4000, response_format: { type: "json_schema", json_schema: { strict: true } },
+    expect(body).toMatchObject({ max_completion_tokens: 6000, response_format: { type: "json_schema", json_schema: { strict: true } },
       provider: { zdr: true, data_collection: "deny", require_parameters: true, max_price: { prompt: 0.5, completion: 2, request: 0 } },
       plugins: [{ id: "auto-router", cost_tier: "low", excluded_models: ["deepseek/deepseek-v4.1-flash-1017"] }],
+      reasoning: { effort: "low", exclude: true },
     });
     expect(body.messages.map((item: { role: string }) => item.role)).toEqual(["system", "user"]);
     expect(JSON.parse(body.messages[1].content)).toEqual(input);
@@ -51,7 +52,10 @@ describe("OpenRouter", () => {
   it("conserva Kubernetes como lacuna e mostra Docker como experiência relacionada", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(supplied));
     const { output } = await runProvider(input, createOpenRouterProvider("ficticio", "openrouter/free", fetcher));
-    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.max_completion_tokens).toBe(2000);
+    expect(body.reasoning).toBeUndefined();
+    expect(body.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
     if (!output) throw Error("Proposta esperada");
     expect(presentProposal(output, input).requirements[0]).toMatchObject({ state: "gap", evidence: [], relatedEvidence: ["Fiz deploy com Docker."] });
   });

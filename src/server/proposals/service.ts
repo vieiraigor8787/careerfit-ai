@@ -5,7 +5,7 @@ import {
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, parseResumeContent } from "../../domain/resume";
-import { externalInputFits, prepareExternalInput } from "./openrouter";
+import { externalInputFits, openRouterPromptVersion, prepareExternalInput } from "./openrouter";
 import { ProviderError, type AdaptationProvider, type ProviderUsage } from "./provider";
 
 export async function runProvider(input: ProposalInput, provider: AdaptationProvider) {
@@ -50,7 +50,7 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   const reservation = await writer.rpc("reserve_adaptation_proposal", {
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
-    p_prompt_version: external ? "openrouter-v2" : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
+    p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: proposalSchemaVersion,
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {
