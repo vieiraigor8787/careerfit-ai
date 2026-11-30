@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { isRevisionId } from "../../../domain/resume";
-import type { ProposalPreview } from "../../../domain/proposal";
+import type { ProposalLanguage, ProposalPreview } from "../../../domain/proposal";
 import { ChangeDetails } from "./change-details";
 
 const messages: Record<string, string> = {
@@ -30,6 +30,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
   const [preview, setPreview] = useState<ProposalPreview | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  const [language, setLanguage] = useState<ProposalLanguage>("pt-BR");
 
   async function generate() {
     setBusy(true);
@@ -39,7 +40,7 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
     try {
       const response = await fetch(`/api/jobs/${jobId}/proposals`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshotId, baseRevisionId, idempotencyKey: key.current, language: "pt-BR", externalConsent: consent }),
+        body: JSON.stringify({ snapshotId, baseRevisionId, idempotencyKey: key.current, language, externalConsent: consent }),
       });
       const result = await response.json();
       if (response.status === 202) {
@@ -69,6 +70,20 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
     <section className="resume-section" aria-labelledby="proposal-heading">
       <h2 id="proposal-heading">Adaptação do currículo</h2>
       {!external && <p>Modo local. Usa regras de correspondência entre a vaga e os trechos da base.</p>}
+      {!preview && <>
+        <label className="resume-field" htmlFor="document-language">Idioma do documento
+          <select id="document-language" value={language} disabled={busy || pending} aria-describedby="document-language-help"
+            onChange={event => {
+              key.current = null;
+              setError("");
+              setLanguage(event.target.value === "en" ? "en" : "pt-BR");
+            }}>
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="en">Inglês</option>
+          </select>
+        </label>
+        <p id="document-language-help">Use a base confirmada no idioma escolhido. Os textos da base mantêm o idioma de origem.</p>
+      </>}
       {external && !preview && <label className="resume-confirm">
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
         Autorizo o envio ao OpenRouter dos trechos profissionais do currículo e da descrição da vaga.

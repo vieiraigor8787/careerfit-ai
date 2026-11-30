@@ -20,6 +20,8 @@ D12 concluiu a verificação local de segurança com duas contas sintéticas e u
 
 Antes da D13, o schema v2 acrescentou adaptação textual ao resumo e aos trechos profissionais com evidência. O aceite exige que duas vagas relevantes à mesma base gerem redações distintas, que a revisão apresente antes, depois e origem e que os arquivos reflitam a seleção aprovada. Propostas e exportações existentes permanecem disponíveis. [Pipeline de IA](ai-pipeline.md)
 
+D13 concluiu a jornada local em português e inglês com o seletor de idioma, os mesmos títulos no preview e nos dois formatos e a verificação de fidelidade textual, layout e acesso. As escolhas da revisão e o histórico foram preservados. A chamada fictícia em inglês passou no OpenRouter. Os resultados e as verificações pendentes do ambiente hospedado estão em [testes](testing.md#validação-da-d13).
+
 ## Primeira publicação
 
 Concluir primeiro a jornada de login, base confirmada, vaga, proposta fundamentada, aprovação, PDF e DOCX no template padrão e histórico. A colagem da vaga permite validar a jornada enquanto a extração por URL passa pela verificação própria. Registrar o que está pendente antes de liberar a extração.

@@ -43,7 +43,7 @@ Cada rota privada verifica sessão e dono. Entradas inválidas retornam `400` ou
 ## Fluxo de renderização
 
 1. Aprovação cria a versão de forma transacional. A interface dispara a próxima requisição de renderização e consulta o status. Tentativa interrompida pode ser retomada da tela de histórico.
-2. A D09 deriva o documento do conteúdo aprovado, idioma e versão `ats-standard-v1`. PDF e Word compartilham o nome, o contato, os títulos e a ordem dos parágrafos. O template usa A4 de uma coluna, com texto selecionável no PDF e parágrafos e títulos editáveis no Word.
+2. Preview, PDF e Word compartilham o documento derivado do conteúdo aprovado, da língua da proposta e da versão do template registrada na revisão. Novas revisões em inglês usam `ats-standard-en-v1`. O `ats-standard-v1` preserva os títulos originais em português também para revisões antigas que vieram da API com `en`. O template usa A4 de uma coluna, com texto selecionável no PDF e parágrafos e títulos editáveis no Word.
 3. Em Node.js 24, Playwright 1.65.1 imprime HTML escapado e autocontido em Chromium headless, com JavaScript e rede bloqueados. `docx` 9.16.1 gera o Word com estilos semânticos. O Word declara Arial. A validação da D10 confirmou a fonte alternativa Liberation Sans embutida no PDF em Linux. [Validação D10](runtime-validation.md) · [Playwright PDF](https://playwright.dev/docs/api/class-page#page-pdf) · [API do docx](https://docx.js.org/)
 4. Publicar os dois arquivos juntos no nível da aplicação. O manifesto no Postgres controla a disponibilidade. A interface permite baixar cada extensão com o mesmo nome lógico por vaga, por exemplo `curriculo-nome-empresa.pdf` e `curriculo-nome-empresa.docx`.
 

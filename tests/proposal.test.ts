@@ -72,6 +72,20 @@ describe("proposta de adaptação", () => {
     expect(consolidateReview(imported, importedInput, output, [output.changes[0].id])?.content.summary).toBe(imported.summary);
   });
 
+  it("prioriza evidência em inglês e preserva empresa, cargo, datas e métricas", async () => {
+    const confirmed = { ...base, summary: "Front-end development.",
+      experience: "Front-end Engineer · Estúdio Árvore · 2020–2024\nDeveloped interfaces in React and wrote component tests for 12 components.", other: "" };
+    const english = prepareProposalInput(confirmed, "We need component tests.\nCypress required", "en");
+    const { output } = await runProvider(english, syntheticProvider);
+    if (!output) throw Error("A fixture inglesa precisa de sugestões.");
+    const view = presentProposal(output, english, confirmed.summary);
+    expect(view.requirements.find(item => item.quote.includes("Cypress"))).toMatchObject({ state: "gap", evidence: [] });
+    const result = consolidateReview(confirmed, english, output, view.changes.map(item => item.id));
+    expect(result?.content.summary).toBe("Writing of component tests for 12 components and development of interfaces in React.");
+    expect(result?.content.experience).toBe(`Front-end Engineer · Estúdio Árvore · 2020–2024\n${result?.content.summary}`);
+    expect(result?.content.email).toBe(confirmed.email);
+  });
+
   it("bloqueia referências de outra base, trechos ausentes e operações de escrita", async () => {
     const { output } = await runProvider(input, syntheticProvider);
     if (!output) throw new Error("A fixture deveria gerar uma proposta.");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isResumeFormat, resumeDocument, resumeHistoryCursor } from "../src/domain/export";
+import { isResumeFormat, resumeDocument, resumeHistoryCursor, reviewTemplateForLanguage } from "../src/domain/export";
 import { blankResume } from "../src/domain/resume";
 import { resumeHtml, renderDocx } from "../src/server/exports/renderers";
 import { extractDocument } from "../src/server/resume/extract-document.mjs";
@@ -38,6 +38,19 @@ describe("exportação ATS", () => {
       base.name, base.email, "Experiência", "2023–2025", "Criação de aplicações", "Competências", base.skills,
       "Texto do currículo", base.other,
     ].join(" "));
+  });
+
+  it("renderiza os títulos em inglês com conteúdo fiel e preserva o template antigo", async () => {
+    const englishBase = { ...blankResume(), name: "Lúcia de Sá", summary: "Front-end Engineer",
+      experience: "Made interfaces at Estúdio Árvore · 2020–2024", skills: "React\nCSS" };
+    const english = resumeDocument(englishBase, reviewTemplateForLanguage("en"), "en");
+    if (!english) throw Error("O documento em inglês precisa de um template válido.");
+    expect(english.sections.map(item => item.title)).toEqual(["Summary", "Experience", "Skills"]);
+    expect(resumeHtml(english)).toContain('<html lang="en">');
+    expect(resumeDocument(englishBase, reviewTemplateForLanguage("en"), "pt-BR")).toBeNull();
+    expect(resumeDocument(englishBase, "ats-standard-v1", "en")?.sections[0].title).toBe("Resumo");
+    const result = await extractDocument(await renderDocx(english), "docx");
+    expect(result.text?.replace(/\s+/g, " ")).toBe(`Lúcia de Sá Summary Front-end Engineer Experience ${englishBase.experience} Skills React CSS`);
   });
 });
 

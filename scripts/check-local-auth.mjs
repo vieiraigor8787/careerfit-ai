@@ -194,6 +194,7 @@ try {
   };
   const saveReview = (args = reviewArgs) => admin.rpc("save_proposal_review", args);
   assert.ok((await first.client.rpc("save_proposal_review", reviewArgs)).error);
+  assert.equal(requireSuccess(await saveReview({ ...reviewArgs, p_template_version: "ats-standard-en-v1" })).status, "invalid");
   assert.equal(requireSuccess(await saveReview({ ...reviewArgs, p_accepted_ids: ["c9"] })).status, "invalid");
   const firstDraft = requireSuccess(await saveReview());
   assert.equal(firstDraft.status, "saved");

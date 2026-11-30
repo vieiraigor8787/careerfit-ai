@@ -124,6 +124,7 @@ h1 {
 }
 
 .resume-field input,
+.resume-field select,
 .resume-page textarea {
   box-sizing: border-box;
   width: 100%;

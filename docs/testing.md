@@ -18,6 +18,16 @@ Com o Supabase local iniciado, rode `npm run check`, `npm run build` e `npm run 
 
 Para testar as políticas e a expiração dos 90 segundos de uma geração, rode `npm run test:auth -- --expired-render`. O teste normal `npm run test:auth` verifica a publicação, a falha parcial e a recuperação sem aguardar esse prazo.
 
+## Validação da D13
+
+- O build de produção foi exercitado com duas contas sintéticas. Uma vaga recebeu uma versão em português e depois uma em inglês, cada uma a partir da base confirmada no idioma correspondente. A conta proprietária pôde baixar as duas versões. Outra conta e um visitante receberam recusas. O histórico passou a apontar para a versão 2 e o PDF e o Word da versão 1 conservaram seus hashes.
+- A fixture em português aceitou só a troca de resumo. A inglesa aceitou também a reescrita de experiência com 12 componentes. A comparação normalizou apenas espaços e quebras e conferiu títulos, ordem, acentos, datas, cargo, empresa e decisões da revisão. Cypress permaneceu uma lacuna nas duas versões. A reimportação dos quatro documentos devolveu o texto esperado.
+- A inspeção visual usou Poppler para PDF e LibreOffice para Word. Cada formato teve uma página em português e três em inglês. A posição das quebras variou entre os formatos, com texto completo e sem cortes. Os PDFs tiveram texto selecionável e tamanho A4.
+- A jornada no Playwright escolheu inglês, gerou proposta, salvou a seleção parcial e verificou os títulos do preview. A importação da fonte pública usada na D05 retornou conteúdo válido, e a jornada principal também passou com descrição colada.
+- Uma chamada com dados fictícios em inglês conferiu a saída do Auto Router do OpenRouter e o tratamento da lacuna de Cypress. O OpenRouter reportou custo de US$ 0,00067665 nessa chamada. Os arquivos e as capturas de verificação são temporários.
+
+A verificação desta etapa rodou localmente a partir do lockfile. A execução automática em CI e os testes de HTTPS, logs e latência no preview hospedado ainda estão pendentes.
+
 ## Fixtures de qualidade de IA
 
 Usar pelo menos seis casos versionados, com fatos de referência e resultado esperado para as afirmações críticas.

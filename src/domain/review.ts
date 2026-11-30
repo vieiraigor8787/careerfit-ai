@@ -1,7 +1,6 @@
 import { proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
 
-export const reviewTemplateVersion = "ats-standard-v1";
 const changeId = /^c[1-9]\d?$/;
 export const isReviewHash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
@@ -23,7 +22,7 @@ export function parseApprovalRequest(value: unknown) {
   return isRevisionId(reviewId) && isReviewHash(reviewHash) && isRevisionId(idempotencyKey) ? { reviewId, reviewHash, idempotencyKey } : null;
 }
 
-export type SavedReview = { id: string; number: number; hash: string; acceptedIds: string[]; content: ResumeContent };
+export type SavedReview = { id: string; number: number; hash: string; acceptedIds: string[]; content: ResumeContent; templateVersion: string };
 export type ApprovedVersion = { id: string; number: number; status: "pending" | "rendering" | "ready" | "failed" };
 
 export function readReviewContent(value: unknown): ResumeContent | null {

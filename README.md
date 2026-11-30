@@ -25,7 +25,7 @@ Com a vaga e o currículo base confirmados, clique em **Gerar proposta de teste*
 
 Para habilitar a análise remota, configure `AI_PROVIDER=openrouter` e `OPENROUTER_API_KEY` no ambiente do servidor. Com `AI_MODEL` vazio, o OpenRouter escolhe o modelo com `openrouter/auto` na faixa de custo baixa. Para fixar um modelo, defina seu identificador em `AI_MODEL`. A tela pede consentimento antes de cada envio.
 
-Em **Vagas**, selecione uma descrição confirmada e clique em **Gerar adaptação para esta vaga**. Cada proposta parte da base confirmada. A tela mostra resumo e trechos com redação sugerida, o original e a evidência. Trechos importados no campo de texto livre também podem fundamentar sugestões. Abra **Requisitos, evidências e lacunas** para conferir o que a base comprova.
+Em **Vagas**, selecione uma descrição confirmada, escolha **Idioma do documento** e clique em **Gerar adaptação para esta vaga**. Use uma base confirmada já redigida no idioma escolhido. A adaptação preserva o idioma do texto e aplica títulos de seção em português ou inglês no preview e nos arquivos. A tela mostra a redação sugerida, o original e a evidência. Trechos importados no campo de texto livre também podem fundamentar sugestões. Abra **Requisitos, evidências e lacunas** para conferir o que a base comprova.
 
 Em **Revisar proposta**, marque as sugestões que quer aceitar e salve para conferir o preview. A aprovação congela o conteúdo exibido, reserva o número da versão e inicia a geração. Quando os dois arquivos estiverem prontos, **Baixar PDF** e **Baixar Word** aparecem na revisão. Se a geração falhar, **Tentar novamente** usa a mesma versão.
 

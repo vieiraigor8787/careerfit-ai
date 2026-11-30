@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isResumeTemplate } from "../../domain/export";
 import { prepareProposalInput, validateProposal } from "../../domain/proposal";
 import { isRevisionId, parseResumeContent } from "../../domain/resume";
 import { isReviewHash, parseAcceptedIds, readReviewContent, type ApprovedVersion, type SavedReview } from "../../domain/review";
@@ -6,16 +7,17 @@ import { isSameOriginRequest, readLimitedBody } from "../request";
 import { getSessionClient } from "../supabase";
 import { prepareExternalInput } from "./openrouter";
 
-export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json";
+export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
   if (!data) return null;
-  const { id, revision_number, review_hash } = data;
+  const { id, revision_number, review_hash, template_version } = data;
   const acceptedIds = parseAcceptedIds(data.accepted_ids);
   const content = readReviewContent(data.content_json);
-  if (!isRevisionId(id) || typeof revision_number !== "number" || !isReviewHash(review_hash) || !acceptedIds || !content) return null;
-  return { id, number: revision_number, hash: review_hash, acceptedIds, content };
+  if (!isRevisionId(id) || typeof revision_number !== "number" || !isReviewHash(review_hash) ||
+    !acceptedIds || !content || !isResumeTemplate(template_version)) return null;
+  return { id, number: revision_number, hash: review_hash, acceptedIds, content, templateVersion: template_version };
 }
 
 export function parseApprovedVersion(data: Record<string, unknown> | null): ApprovedVersion | null {

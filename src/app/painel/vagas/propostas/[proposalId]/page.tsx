@@ -43,7 +43,7 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
       <p className="description">{material.jobTitle}</p>
       {failed ? <p role="alert">Não foi possível carregar a revisão. Tente de novo.</p> : (
         <ReviewPanel proposalId={proposalId} choices={choices} requirements={preview.requirements}
-          initial={initial} initialVersion={version} stale={stale} />
+          initial={initial} initialVersion={version} stale={stale} language={material.input.language} />
       )}
     </main>
   );

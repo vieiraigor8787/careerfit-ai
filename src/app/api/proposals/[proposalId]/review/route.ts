@@ -1,4 +1,5 @@
-import { consolidateReview, parseReviewRequest, reviewTemplateVersion } from "../../../../../domain/review";
+import { reviewTemplateForLanguage } from "../../../../../domain/export";
+import { consolidateReview, parseReviewRequest } from "../../../../../domain/review";
 import { getServiceClient } from "../../../../../server/supabase";
 import { getReviewMaterial, parseSavedReview, readReviewMutation, reviewResponse, savedReviewFields } from "../../../../../server/proposals/review";
 
@@ -18,7 +19,8 @@ export async function POST(http: Request, { params }: { params: Promise<{ propos
 
   const { data, error } = await writer.rpc("save_proposal_review", {
     p_user_id: request.userId, p_proposal_id: request.proposalId, p_expected_review_id: selection.expectedReviewId,
-    p_accepted_ids: consolidated.acceptedIds, p_content: consolidated.content, p_template_version: reviewTemplateVersion,
+    p_accepted_ids: consolidated.acceptedIds, p_content: consolidated.content,
+    p_template_version: reviewTemplateForLanguage(material.input.language),
   });
   if (error || !data) return reviewResponse("failed");
   if (data.status !== "saved") return reviewResponse(data.status);

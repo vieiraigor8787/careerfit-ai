@@ -1,16 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { proposalSections, type ProposalPreview } from "../../../../../domain/proposal";
+import { resumeDocument } from "../../../../../domain/export";
+import type { ProposalLanguage, ProposalPreview } from "../../../../../domain/proposal";
 import type { ApprovedVersion, SavedReview } from "../../../../../domain/review";
 import { ChangeDetails } from "../../change-details";
 
 type Choice = ProposalPreview["changes"][number] & { requirements: string[] };
 type Operation = "review" | "approve";
 
-export function ReviewPanel({ proposalId, choices, requirements, initial, initialVersion, stale }: {
+export function ReviewPanel({ proposalId, choices, requirements, initial, initialVersion, stale, language }: {
   proposalId: string; choices: Choice[]; requirements: ProposalPreview["requirements"];
-  initial: SavedReview | null; initialVersion: ApprovedVersion | null; stale: boolean;
+  initial: SavedReview | null; initialVersion: ApprovedVersion | null; stale: boolean; language: ProposalLanguage;
 }) {
   const [acceptedIds, setAcceptedIds] = useState(initial?.acceptedIds ?? []);
   const [review, setReview] = useState(initial);
@@ -19,6 +20,7 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
   const [feedback, setFeedback] = useState("");
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState("");
+  const document = review && resumeDocument(review.content, review.templateVersion, language);
   const key = useRef<string | null>(null);
   const savedIds = review?.acceptedIds ?? [];
   const clean = Boolean(review && acceptedIds.length === savedIds.length && acceptedIds.every(id => savedIds.includes(id)));
@@ -96,16 +98,16 @@ export function ReviewPanel({ proposalId, choices, requirements, initial, initia
         <summary>Lacunas da vaga</summary>
         <ul>{requirements.filter(item => item.state === "gap").map(item => <li key={item.id}>{item.quote}</li>)}</ul>
       </details>}
-      {review && <section className="resume-section" aria-labelledby="preview-heading">
+      {review && document && <section className="resume-section" aria-labelledby="preview-heading">
         <h2 id="preview-heading">Preview do currículo · revisão {review.number}</h2>
         {!clean && <p role="status">Salve a seleção atual para atualizar o preview.</p>}
-        <div className="review-preview">
-          <h3>{review.content.name}</h3>
-          {review.content.email && <p>{review.content.email}</p>}
-          {(Object.keys(proposalSections) as (keyof typeof proposalSections)[]).map(section => review.content[section] && (
-            <section key={section}>
-              <h4>{proposalSections[section]}</h4>
-              <p className="resume-history">{review.content[section]}</p>
+        <div className="review-preview" lang={document.language}>
+          <h3>{document.name}</h3>
+          {document.email && <p>{document.email}</p>}
+          {document.sections.map(section => (
+            <section key={section.title}>
+              <h4>{section.title}</h4>
+              <p className="resume-history">{section.lines.join("\n")}</p>
             </section>
           ))}
         </div>
