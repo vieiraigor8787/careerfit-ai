@@ -28,6 +28,8 @@ Em 30 de novembro de 2026, a imagem compilou sem arquivos de ambiente e rodou co
 
 Com `PREVIEW_LOW_CPU=true`, em 0,1 CPU e 512 MB, a fixture curta importou PDF em 7,7 s e DOCX em 1,5 s. A geração do PDF e do Word levou 45,1 s. A revisão parcial, o bloqueio da segunda conta, a comparação do texto e a integridade dos downloads passaram. O pico de memória foi de 259 MB, sem encerramento por falta de memória.
 
+No perfil local de 0,1 CPU, duas jornadas sincronizadas excederam os prazos de importação de PDF e de renderização. O teste hospedado em Oregon passou com os mesmos tipos de documento.
+
 ## Aceite hospedado
 
 - Abra `/api/health` e anote o tempo da primeira resposta após inatividade. Em duas sessões independentes, confira login, logout, renovação do cookie `Secure` e redirecionamento do visitante.
@@ -36,3 +38,18 @@ Com `PREVIEW_LOW_CPU=true`, em 0,1 CPU e 512 MB, a fixture curta importou PDF em
 - Acesse a proposta e os links de download pela segunda conta e por um visitante. Confirme as recusas e o cabeçalho `private, no-store` nos downloads autorizados.
 - Registre duração e memória com fixtures curta e longa e repita com duas renderizações concorrentes. Teste uma fonte suportada separadamente antes de habilitar a extração por URL. Mantenha a colagem disponível.
 - Registre plano, região, commit, migrações, uso e resultados em [runtime](runtime-validation.md). Apague as contas e arquivos sintéticos ao encerrar o teste. Volte a um deploy compatível pelo histórico do Render se for necessário reverter código. Corrija o schema com migrações incrementais. [Rollbacks Render](https://render.com/docs/rollbacks)
+
+## Resultado de 30 de novembro de 2026
+
+O [preview hospedado](https://careerfit-ai-preview.onrender.com) usa Render Free em Oregon, Docker e o commit `abf64cd`. As oito migrações até `20261129204500` estão aplicadas no Supabase hospedado. O cadastro público está desativado e o bucket de versões está privado. O preview usa o provedor sintético.
+
+| Verificação HTTPS | Resultado |
+| --- | --- |
+| Health check após o primeiro deploy | HTTP 200 em 0,40 s |
+| Sessão e isolamento | Duas contas sintéticas entraram com cookie `Secure` e `HttpOnly`. O painel redirecionou o visitante para o login. O logout removeu o cookie. Downloads alheios e sem sessão foram recusados. |
+| Adaptação e exportação em PT e EN | Trechos da vaga foram enviados por colagem. Aprovação parcial e fidelidade passaram nos quatro arquivos. Geração em 11,0 s e 3,7 s. |
+| Histórico | A versão 2 apareceu como atual e os hashes de PDF e DOCX da versão 1 foram preservados. |
+| Duas exportações simultâneas | Fixtures curta e longa importaram PDF em 4,9 s e 5,8 s, DOCX em 1,8 s e 1,7 s. As duas gerações terminaram em 6,2 s e 6,7 s, com hashes conferidos. |
+| Memória e IA | Maior amostra de memória na janela inicial de teste de 301 MB. O provedor sintético não consumiu créditos do OpenRouter. |
+
+Restam a medição após o repouso de 15 minutos do Free, a renovação após expiração do cookie e a leitura de URL na rede do host. O preview usa a colagem de vaga durante essa etapa.

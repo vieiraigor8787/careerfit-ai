@@ -22,7 +22,7 @@ Antes da D13, o schema v2 acrescentou adaptação textual ao resumo e aos trecho
 
 D13 concluiu a jornada local em português e inglês com o seletor de idioma, os mesmos títulos no preview e nos dois formatos e a verificação de fidelidade textual, layout e acesso. As escolhas da revisão e o histórico foram preservados. A chamada fictícia em inglês passou no OpenRouter. Os resultados e as verificações pendentes do ambiente hospedado estão em [testes](testing.md#validação-da-d13).
 
-A D14 empacota o runtime Node.js com Chromium e usa o Render Free para o primeiro preview. O [procedimento de preview](preview.md) registra a configuração, o perfil local e os critérios do smoke hospedado.
+A D14 publicou o preview no Render Free e verificou sessão HTTPS, duas contas isoladas, aprovação parcial, importação, dois formatos, histórico e duas renderizações simultâneas. O [procedimento de preview](preview.md) registra configuração, uso, tempos e verificações residuais.
 
 ## Primeira publicação
 
