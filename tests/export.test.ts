@@ -40,6 +40,17 @@ describe("exportação ATS", () => {
     ].join(" "));
   });
 
+  it("formata novas propostas com subtítulos, listas e contatos sem perder texto", async () => {
+    const formatted = resumeDocument({ ...base, experience: "Front-end Engineer · Estúdio Exemplo · 2022–2025\n- Desenvolvi interfaces em React.\nAutomatizei testes.", other: "Cidade: Recife\nLinkedIn: exemplo" },
+      "ats-standard-v1", "pt-BR", 4);
+    if (!formatted) throw Error("O documento precisa de um template válido.");
+    expect(formatted.contact).toEqual(["Cidade: Recife", "LinkedIn: exemplo"]);
+    expect(resumeHtml(formatted)).toContain("<h3>Front-end Engineer · Estúdio Exemplo · 2022–2025</h3><ul><li>Desenvolvi interfaces em React.</li>");
+    const result = await extractDocument(await renderDocx(formatted), "docx");
+    expect(result.text?.replace(/\s+/gu, " ")).toContain("Cidade: Recife LinkedIn: exemplo Experiência Front-end Engineer");
+    expect(result.text).toContain("Automatizei testes.");
+  });
+
   it("renderiza os títulos em inglês com conteúdo fiel e preserva o template antigo", async () => {
     const englishBase = { ...blankResume(), name: "Lúcia de Sá", summary: "Front-end Engineer",
       experience: "Made interfaces at Estúdio Árvore · 2020–2024", skills: "React\nCSS" };

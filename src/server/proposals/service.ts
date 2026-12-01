@@ -12,6 +12,13 @@ function schemaFor(provider: AdaptationProvider) {
   return provider.provider === "openrouter" ? externalProposalSchemaVersion : proposalSchemaVersion;
 }
 
+function mergeUsage(first?: ProviderUsage, second?: ProviderUsage): ProviderUsage | undefined {
+  if (!first || !second) return first ?? second;
+  const sum = (a: number | null, b: number | null) => a === null || b === null ? null : a + b;
+  return { resolvedModel: first.resolvedModel, inputTokens: sum(first.inputTokens, second.inputTokens),
+    outputTokens: sum(first.outputTokens, second.outputTokens), costUsd: sum(first.costUsd, second.costUsd) };
+}
+
 export async function runProvider(input: ProposalInput, provider: AdaptationProvider) {
   const started = performance.now();
   const metrics = (outcome: string, usage?: ProviderUsage) => ({
@@ -19,19 +26,34 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
     resolvedModel: usage?.resolvedModel ?? null, inputTokens: usage?.inputTokens ?? null,
     outputTokens: usage?.outputTokens ?? null, costUsd: usage?.costUsd ?? null,
   });
+  let usage: ProviderUsage | undefined;
   try {
     const timeoutSeconds = provider.provider === "openrouter" ? openRouterTimeoutSeconds : proposalLimits.seconds;
     const schemaVersion = schemaFor(provider);
-    const result = await provider.generate(input, { signal: AbortSignal.timeout(timeoutSeconds * 1000), schemaVersion });
+    const signal = AbortSignal.timeout(timeoutSeconds * 1000);
+    const result = await provider.generate(input, { signal, schemaVersion });
+    usage = result.usage;
     const valid = validateProposal(result.content, input, provider.provider === "openrouter" ? "provider" : "strict");
     if (!valid || valid.schemaVersion !== schemaVersion) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", result.usage) };
     const grounded = provider.provider === "openrouter"
       ? supplementLiteralRequirements(groundExternalProposal(valid, input), input) : valid;
-    const output = addTextChanges(grounded, input);
-    return { output, failure: null, metrics: metrics("success", result.usage) };
+    const candidates = validateProposal(grounded, input);
+    if (!candidates) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", usage) };
+    const drafts = candidates.changes.flatMap(change => change.replacement ? [{
+      id: change.id, text: change.replacement,
+      sources: [change.factId, ...(change.supportingFactIds ?? [])].flatMap(id => input.facts.find(fact => fact.id === id)?.text ?? []),
+    }] : []);
+    if (drafts.length) {
+      if (!provider.audit) throw new ProviderError("incomplete");
+      const audit = await provider.audit(drafts, signal);
+      usage = mergeUsage(usage, audit.usage);
+      candidates.changes = candidates.changes.filter(change => !change.replacement || audit.supportedIds.has(change.id));
+    }
+    const output = addTextChanges(candidates, input);
+    return { output, failure: null, metrics: metrics("success", usage) };
   } catch (error) {
     return { output: null, failure: "generation_failed" as const,
-      metrics: error instanceof ProviderError ? metrics(error.kind, error.usage) : metrics("upstream") };
+      metrics: error instanceof ProviderError ? metrics(error.kind, mergeUsage(usage, error.usage)) : metrics("upstream", usage) };
   }
 }
 

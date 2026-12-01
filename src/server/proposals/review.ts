@@ -9,7 +9,7 @@ import { openRouterPromptVersion, prepareExternalInput } from "./openrouter";
 
 export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
-const organizedBaseVersions = new Set(["proposal-v3", proposalPromptVersion, "openrouter-v6", "openrouter-v7", openRouterPromptVersion]);
+const organizedBaseVersions = new Set(["proposal-v3", proposalPromptVersion, "openrouter-v6", "openrouter-v7", "openrouter-v8", openRouterPromptVersion]);
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
   if (!data) return null;
@@ -46,10 +46,10 @@ export async function getReviewMaterial(db: SupabaseClient, proposalId: string) 
   const { content: base, importedEvidence } = organizedBaseVersions.has(proposal.prompt_version) ? organizeImportedCopy(savedBase)
     : { content: savedBase, importedEvidence: [] };
 
-  const examples = proposal.prompt_version === openRouterPromptVersion || proposal.prompt_version === proposalPromptVersion
+  const examples = [openRouterPromptVersion, "openrouter-v8", proposalPromptVersion].includes(proposal.prompt_version)
     ? parseResumeExamples(revision.data?.content_json?.examples) : "";
   const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence, examples);
-  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, ["openrouter-v7", openRouterPromptVersion].includes(proposal.prompt_version)) : prepared;
+  const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, ["openrouter-v7", "openrouter-v8", openRouterPromptVersion].includes(proposal.prompt_version)) : prepared;
   const output = validateProposal(proposal.output_json, input);
   if (!output) return { status: "unavailable" as const };
   return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, organizedImport: base !== savedBase };

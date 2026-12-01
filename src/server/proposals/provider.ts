@@ -4,6 +4,9 @@ import { requirementPhrase, searchableEvidence } from "../../domain/evidence";
 export interface AdaptationProvider {
   readonly provider: string;
   readonly model: string;
+  audit?(drafts: { id: string; text: string; sources: string[] }[], signal: AbortSignal): Promise<{
+    supportedIds: Set<string>; usage?: ProviderUsage;
+  }>;
   generate(input: ProposalInput, options: { signal: AbortSignal; schemaVersion: number }): Promise<ProviderResult>;
 }
 

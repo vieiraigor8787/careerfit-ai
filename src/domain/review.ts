@@ -1,4 +1,4 @@
-import { externalProposalSchemaVersion, importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
+import { importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
 
 const changeId = /^c[1-9]\d?$/;
@@ -49,7 +49,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     }
     if (target.fromImport) return null;
     const section = change.operation === "focus_summary" ? "summary" : target.section;
-    const targetKey = output.schemaVersion === externalProposalSchemaVersion && change.operation === "rewrite_fact" &&
+    const targetKey = output.schemaVersion >= 3 && change.operation === "rewrite_fact" &&
       section === "experience" ? target.id : section;
     if (targets.has(targetKey)) return null;
     targets.add(targetKey);
@@ -64,7 +64,9 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
         if (originalSummary.length !== summaryFacts.length || originalSummary.some((value, index) => value !== summaryFacts[index].text)) return null;
         content.summary = replacement;
       } else {
-        lines[line] = `${lines[line].match(/^\s*/u)?.[0] ?? ""}${replacement}`;
+        const prefix = change.replacement ? lines[line].match(/^\s*(?:[-*•▪◦‣]\s*|\d+[.)]\s+)?/u)?.[0]
+          : lines[line].match(/^\s*/u)?.[0];
+        lines[line] = (prefix ?? "") + replacement;
         content[target.section] = lines.join("\n");
       }
       continue;

@@ -320,3 +320,28 @@ h1 {
 .flow-page .button:disabled {
   cursor: not-allowed;
 }
+
+.flow-document .resume-contact {
+  margin-block: 0.15rem;
+  color: #47515b;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.flow-document h4 {
+  margin: 0.8rem 0 0.25rem;
+  font-size: 0.97rem;
+}
+
+.flow-document .resume-points {
+  margin-block: 0.3rem 0.5rem;
+  padding-inline-start: 1.35rem;
+}
+
+.flow-document .resume-points li {
+  margin-block: 0.2rem;
+}
+
+.flow-document .resume-gap {
+  height: 0.35rem;
+}

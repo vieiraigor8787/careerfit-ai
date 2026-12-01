@@ -35,11 +35,11 @@ export async function renderVersion(db: SupabaseClient, writer: SupabaseClient, 
     const [saved, proposal] = await Promise.all([
       db.from("proposal_reviews").select("review_hash, content_json, template_version")
         .eq("id", version.data.review_id).eq("proposal_id", version.data.proposal_id).maybeSingle(),
-      db.from("adaptation_proposals").select("language").eq("id", version.data.proposal_id).maybeSingle(),
+      db.from("adaptation_proposals").select("language, schema_version").eq("id", version.data.proposal_id).maybeSingle(),
     ]);
     const content = readReviewContent(saved.data?.content_json);
     const document = content && saved.data && !saved.error && !proposal.error && saved.data.review_hash === version.data.approved_hash
-      ? resumeDocument(content, saved.data.template_version, proposal.data?.language) : null;
+      ? resumeDocument(content, saved.data.template_version, proposal.data?.language, proposal.data?.schema_version) : null;
     if (!document) throw new Error();
     const { renderDocx, renderPdf } = await import("./renderers");
     const [pdf, docx] = await Promise.all([renderPdf(document), renderDocx(document)]);

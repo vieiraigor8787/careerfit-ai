@@ -1,8 +1,9 @@
 import { isRevisionId, type ImportedEvidence, type ResumeContent } from "./resume";
+import { resumeLine } from "./resume-layout";
 import { focusedSummary, rewriteEvidence } from "./rewrite";
 
 export const proposalSchemaVersion = 2;
-export const externalProposalSchemaVersion = 3;
+export const externalProposalSchemaVersion = 4;
 export const proposalPromptVersion = "proposal-v4";
 export const proposalLimits = { description: 20000, requirements: 24, changes: 5, seconds: 30 } as const;
 export const proposalSections = {
@@ -15,8 +16,8 @@ type Fact = { id: string; section: Section; text: string; fromImport?: true };
 export type ProposalInput = { language: ProposalLanguage; description: string; facts: Fact[]; canReplaceSummary: boolean };
 export type ProposalRequest = { snapshotId: string; baseRevisionId: string; idempotencyKey: string; language: ProposalLanguage; externalConsent?: boolean };
 type Requirement = { id: string; priority: "required" | "preferred" | "unspecified"; quote: string; state: "evidenced" | "gap"; evidenceIds: string[]; relatedEvidenceIds?: string[] };
-export type Change = { id: string; operation: "promote_fact" | "focus_summary" | "rewrite_fact" | "include_imported_fact"; factId: string; requirementIds: string[]; supportingFactIds?: string[] };
-export type ProposalOutput = { schemaVersion: 1 | 2 | 3; requirements: Requirement[]; changes: Change[] };
+export type Change = { id: string; operation: "promote_fact" | "focus_summary" | "rewrite_fact" | "include_imported_fact"; factId: string; requirementIds: string[]; supportingFactIds?: string[]; replacement?: string };
+export type ProposalOutput = { schemaVersion: 1 | 2 | 3 | 4; requirements: Requirement[]; changes: Change[] };
 
 export function parseProposalRequest(value: unknown): ProposalRequest | null {
   if (!record(value)) return null;
@@ -58,6 +59,7 @@ export function prepareProposalInput(base: ResumeContent, description: string, l
 export function proposalTextReplacement(change: Change, input: ProposalInput, requirements: Requirement[]): string | null {
   const evidence = input.facts.find(fact => fact.id === change.factId);
   const quote = requirements.find(item => item.id === change.requirementIds[0])?.quote;
+  if (change.replacement) return change.replacement;
   if (!evidence || evidence.fromImport || !quote || (evidence.section !== "experience" && evidence.section !== "other")) return null;
   if (change.operation === "rewrite_fact") return rewriteEvidence(evidence.text, quote, input.language);
   if (change.operation !== "focus_summary" || !input.canReplaceSummary) return null;
@@ -76,9 +78,21 @@ export function proposalTextReplacement(change: Change, input: ProposalInput, re
 }
 
 export function importedFactText(change: Change, fact: Fact, input: ProposalInput, requirements: Requirement[]): string {
+  if (change.replacement) return change.replacement;
   if (!fact.id.startsWith("example:")) return fact.text;
   const quote = requirements.find(item => item.id === change.requirementIds[0])?.quote;
   return quote ? rewriteEvidence(fact.text, quote, input.language) ?? fact.text : fact.text;
+}
+
+// The audit checks meaning separately. Reject malformed text, unchanged excerpts and new quantities locally.
+function authoredReplacement(value: unknown, sources: string[], original: string, summary: boolean): value is string {
+  if (typeof value !== "string" || value.length < 8 || value.length > (summary ? 650 : 420) ||
+    value.trim() !== value || /[\p{Cc}<>]|https?:\/\/|\S+@\S+\.\S+/iu.test(value) ||
+    /^(?:[-*•#]\s+|\d+[.)]\s+)/u.test(value)) return false;
+  const comparable = (text: string) => text.replace(/^[-*•]\s+/u, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if ([original, ...sources].some(text => comparable(text) === comparable(value))) return false;
+  const quantities = (text: string) => [...text.matchAll(/\d+(?:[.,]\d+)*%?/gu)].map(match => match[0]);
+  return quantities(value).every(quantity => sources.some(text => quantities(text).includes(quantity)));
 }
 
 function knownIds(value: unknown, allowed: Set<string>, max: number): value is string[] {
@@ -89,15 +103,17 @@ function knownIds(value: unknown, allowed: Set<string>, max: number): value is s
 export function validateProposal(value: unknown, input: ProposalInput, mode: "strict" | "provider" = "strict"): ProposalOutput | null {
   const discardInvalid = mode === "provider";
   if (!record(value) || Object.keys(value).some(key => !["schemaVersion", "requirements", "changes"].includes(key)) ||
-    (value.schemaVersion !== 1 && value.schemaVersion !== proposalSchemaVersion && value.schemaVersion !== externalProposalSchemaVersion) ||
+    (value.schemaVersion !== 1 && value.schemaVersion !== proposalSchemaVersion && value.schemaVersion !== 3 && value.schemaVersion !== externalProposalSchemaVersion) ||
     !Array.isArray(value.requirements) || !Array.isArray(value.changes) ||
     (discardInvalid && value.schemaVersion !== externalProposalSchemaVersion) ||
     (!discardInvalid && (value.requirements.length > proposalLimits.requirements || value.changes.length > proposalLimits.changes))) return null;
+  const authored = value.schemaVersion === externalProposalSchemaVersion;
   const factIds = new Set(input.facts.map(fact => fact.id));
   const requirements = new Map<string, Requirement>();
   for (const item of value.requirements) {
     if (!record(item) || Object.keys(item).some(key => !["id", "priority", "quote", "state", "evidenceIds", "relatedEvidenceIds"].includes(key))) return null;
-    const { id, priority, quote, state, evidenceIds, relatedEvidenceIds = [] } = item;
+    const { id, priority, quote, state, evidenceIds, relatedEvidenceIds: related = [] } = item;
+    const relatedEvidenceIds = authored && discardInvalid && state === "evidenced" ? [] : related;
     if (typeof id !== "string" || !/^r[1-9]\d?$/.test(id) || requirements.has(id) ||
       (priority !== "required" && priority !== "preferred" && priority !== "unspecified") ||
       typeof quote !== "string" || quote !== quote.trim() || !quote || quote.length > 500 || !input.description.includes(quote) ||
@@ -113,15 +129,18 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
   if (!requirements.size) return null;
   const requirementIds = new Set(requirements.keys());
   const changes: Change[] = [];
-  const modern = value.schemaVersion === externalProposalSchemaVersion;
+  const modern = authored || value.schemaVersion === 3;
   const changedTargets = new Set<string>();
   let experienceRewrites = 0;
   for (const item of value.changes) {
-    if (!record(item) || Object.keys(item).some(key => !["id", "operation", "factId", "requirementIds", ...(modern ? ["supportingFactIds"] : [])].includes(key))) return null;
-    const { id, operation, factId, requirementIds: links, supportingFactIds = [] } = item;
+    if (!record(item) || Object.keys(item).some(key => !["id", "operation", "factId", "requirementIds", ...(modern ? ["supportingFactIds"] : []), ...(authored ? ["replacement"] : [])].includes(key))) return null;
+    const { id, operation, factId, requirementIds: links, supportingFactIds: supporting = [], replacement } = item;
+    const supportingFactIds = authored && discardInvalid && Array.isArray(supporting)
+      ? operation === "focus_summary" ? [...new Set(supporting.filter(source => source !== factId))] : []
+      : supporting;
     if (typeof id !== "string" || !/^c[1-9]\d?$/.test(id) || changes.some(change => change.id === id) ||
       (operation !== "promote_fact" && (value.schemaVersion === 1 ||
-        (operation !== "focus_summary" && operation !== "rewrite_fact" && (operation !== "include_imported_fact" || discardInvalid)))) ||
+        (operation !== "focus_summary" && operation !== "rewrite_fact" && (operation !== "include_imported_fact" || (discardInvalid && !authored))))) ||
       typeof factId !== "string" || !knownIds(links, requirementIds, 4) || !links.length ||
       !knownIds(supportingFactIds, factIds, 2) || supportingFactIds.includes(factId) ||
       (supportingFactIds.length > 0 && operation !== "focus_summary")) {
@@ -139,12 +158,14 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
     }
     const sources = [factId, ...supportingFactIds];
     const example = inclusion && fact.id.startsWith("example:");
+    const writes = operation === "focus_summary" || operation === "rewrite_fact" ||
+      (inclusion && (discardInvalid || replacement !== undefined));
     const linkedEvidence = links.map(requirementId => {
       const requirement = requirements.get(requirementId);
-      return [...(requirement?.evidenceIds ?? []), ...(example ? requirement?.relatedEvidenceIds ?? [] : [])];
+      return [...(requirement?.evidenceIds ?? []), ...(example || (authored && writes) ? requirement?.relatedEvidenceIds ?? [] : [])];
     });
     if (!linkedEvidence.every(ids => sources.some(source => ids.includes(source))) ||
-      !sources.every(source => linkedEvidence.some(ids => ids.includes(source)))) {
+      (!(authored && operation === "focus_summary") && !sources.every(source => linkedEvidence.some(ids => ids.includes(source))))) {
       if (discardInvalid) continue;
       return null;
     }
@@ -156,7 +177,21 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
       if (value.schemaVersion === 1) return null;
       continue;
     }
-    const change: Change = { id, operation, factId, requirementIds: links, ...(supportingFactIds.length ? { supportingFactIds } : {}) };
+    const sourceFacts = sources.flatMap(source => input.facts.find(item => item.id === source) ?? []);
+    const original = operation === "focus_summary"
+      ? input.facts.filter(item => item.section === "summary" && !item.fromImport).map(item => item.text).join(" ")
+      : fact.text;
+    if (authored && writes && (
+      (operation === "focus_summary" && !input.canReplaceSummary) ||
+      sourceFacts.some(item => (!inclusion && item.fromImport) || !["summary", "experience", "other"].includes(item.section) ||
+        resumeLine(item.section, item.text).kind === "heading") ||
+      (operation === "rewrite_fact" && fact.section === "summary") ||
+      !authoredReplacement(replacement, sourceFacts.map(item => item.text), original, operation === "focus_summary")
+    )) continue;
+    if (authored && !writes && replacement !== undefined && replacement !== "") continue;
+    const change: Change = { id, operation, factId, requirementIds: links,
+      ...(supportingFactIds.length ? { supportingFactIds } : {}),
+      ...(authored && writes && typeof replacement === "string" ? { replacement } : {}) };
     if (operation === "promote_fact") {
       if (input.facts.findIndex(other => other.section === fact.section && !other.fromImport) === index) {
         if (value.schemaVersion === 1) return null;

@@ -8,9 +8,30 @@ function escapeHtml(value: string): string {
 }
 
 export function resumeHtml(document: ResumeDocument) {
-  const contact = document.email ? `<p class="contact">${escapeHtml(document.email)}</p>` : "";
-  const sections = document.sections.map(section => `<section><h2>${escapeHtml(section.title)}</h2>${section.lines
-    .map(line => `<p>${line ? escapeHtml(line) : "&nbsp;"}</p>`).join("")}</section>`).join("");
+  const contact = [document.email, ...document.contact].filter(Boolean)
+    .map(line => '<p class="contact">' + escapeHtml(line) + "</p>").join("");
+  const sections = document.sections.map(section => {
+    const body = section.blocks ? section.blocks.map(block => {
+      if (block.kind === "list") return "<ul>" + block.items.map(item => "<li>" + escapeHtml(item) + "</li>").join("") + "</ul>";
+      if (block.kind === "heading") return "<h3>" + escapeHtml(block.text) + "</h3>";
+      if (block.kind === "space") return '<div class="gap" aria-hidden="true"></div>';
+      return "<p>" + escapeHtml(block.text) + "</p>";
+    }) : section.lines.map(line => "<p>" + (line ? escapeHtml(line) : "&nbsp;") + "</p>");
+    return "<section><h2>" + escapeHtml(section.title) + "</h2>" + body.join("") + "</section>";
+  }).join("");
+  const typography = document.formatted ? `
+@page { margin: 18mm 20mm; }
+body { color: #20262d; font: 10.5pt/1.32 Arial, 'Liberation Sans', sans-serif; }
+header { margin-bottom: 14pt; }
+h1 { color: #161b20; font-size: 26pt; margin-bottom: 6pt; }
+.contact { margin: 0 0 1pt; color: #424b55; font-size: 9.5pt; }
+h2 { color: #17242c; font-size: 13pt; margin: 12pt 0 4pt; }
+h3 { margin: 7pt 0 3pt; color: #20262d; font-size: 11pt; break-after: avoid; }
+p { margin-bottom: 4pt; }
+ul { margin: 0 0 5pt; padding-left: 15pt; }
+li { padding-left: 1pt; margin-bottom: 3pt; orphans: 2; widows: 2; }
+h3, li { overflow-wrap: anywhere; }
+.gap { height: 4pt; }` : "";
   return `<!doctype html><html lang="${document.language}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${escapeHtml(document.name)}</title><style>
@@ -21,7 +42,7 @@ h1 { margin: 0 0 4pt; color: #1b1d20; font-size: 24pt; line-height: 1.14; }
 .contact { color: #363c41; }
 h2 { margin: 14pt 0 4pt; color: #1b1d20; font-size: 12pt; break-after: avoid; }
 p { margin: 0 0 2pt; white-space: pre-wrap; orphans: 2; widows: 2; }
-</style></head><body><main><header><h1>${escapeHtml(document.name)}</h1>${contact}</header>${sections}</main></body></html>`;
+${typography}</style></head><body><main><header><h1>${escapeHtml(document.name)}</h1>${contact}</header>${sections}</main></body></html>`;
 }
 
 export async function renderPdf(document: ResumeDocument, signal?: AbortSignal) {
@@ -46,19 +67,38 @@ export async function renderPdf(document: ResumeDocument, signal?: AbortSignal) 
 
 export function renderDocx(document: ResumeDocument) {
   const paragraphs = [new Paragraph({ heading: HeadingLevel.TITLE, text: document.name, keepNext: true })];
-  if (document.email) paragraphs.push(new Paragraph({ text: document.email, keepNext: true }));
+  for (const line of [document.email, ...document.contact].filter(Boolean)) {
+    paragraphs.push(new Paragraph(document.formatted
+      ? { children: [new TextRun({ text: line, size: 19, color: "424B55" })], spacing: { after: 20 }, keepNext: true }
+      : { text: line, keepNext: true }));
+  }
   for (const section of document.sections) {
     paragraphs.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: section.title, keepNext: true }));
-    paragraphs.push(...section.lines.map(line => new Paragraph({ children: [new TextRun(line)] })));
+    if (!section.blocks) {
+      paragraphs.push(...section.lines.map(line => new Paragraph({ children: [new TextRun(line)] })));
+      continue;
+    }
+    for (const block of section.blocks) {
+      if (block.kind === "list") {
+        paragraphs.push(...block.items.map(text => new Paragraph({ text, bullet: { level: 0 }, spacing: { after: 60 } })));
+      } else if (block.kind === "heading") {
+        paragraphs.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: block.text, keepNext: true }));
+      } else {
+        paragraphs.push(new Paragraph({ text: block.text, ...(block.kind === "space" ? { spacing: { line: 80, after: 0 } } : {}) }));
+      }
+    }
   }
   const word = new Document({
     title: document.name,
     styles: { default: {
-      document: { run: { font: "Arial", size: 22, color: "202226" }, paragraph: { spacing: { line: 324, after: 40 } } },
-      title: { run: { font: "Arial", size: 48, bold: true, color: "1B1D20" }, paragraph: { spacing: { after: 80 } } },
-      heading1: { run: { font: "Arial", size: 24, bold: true, color: "1B1D20" }, paragraph: { spacing: { before: 280, after: 80 } } },
+      document: { run: { font: "Arial", size: document.formatted ? 21 : 22, color: "202226" }, paragraph: { spacing: { line: document.formatted ? 300 : 324, after: document.formatted ? 80 : 40 } } },
+      title: { run: { font: "Arial", size: document.formatted ? 52 : 48, bold: true, color: "1B1D20" }, paragraph: { spacing: { after: 80 } } },
+      heading1: { run: { font: "Arial", size: document.formatted ? 26 : 24, bold: true, color: "1B1D20" }, paragraph: { spacing: { before: 280, after: 80 } } },
+      heading2: { run: { font: "Arial", size: 22, bold: true, color: "20262D" }, paragraph: { spacing: { before: 120, after: 50 } } },
     } },
-    sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 907, bottom: 907, left: 1020, right: 1020 } } },
+    sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: document.formatted
+      ? { top: 1020, bottom: 1020, left: 1134, right: 1134 }
+      : { top: 907, bottom: 907, left: 1020, right: 1020 } } },
       children: paragraphs }],
   });
   return Packer.toBuffer(word);
