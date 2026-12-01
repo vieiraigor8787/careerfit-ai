@@ -302,7 +302,7 @@ h1 {
   background: white;
 }
 
-.flow-document .review-preview > h2 {
+.flow-document .review-preview header > h2 {
   margin-block: 0 0.35rem;
   font-size: clamp(1.4rem, 4vw, 2rem);
 }
@@ -344,4 +344,194 @@ h1 {
 
 .flow-document .resume-gap {
   height: 0.35rem;
+}
+
+.careerfit-base-page {
+  width: min(100% - 2rem, 86rem);
+}
+
+.careerfit-editor {
+  margin-top: 1.5rem;
+}
+
+.careerfit-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: 1rem;
+}
+
+.careerfit-section-nav a {
+  padding: .48rem .7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .4rem;
+  background: #fff;
+  color: #164e63;
+  font-size: .88rem;
+}
+
+.careerfit-import {
+  max-width: 36rem;
+  padding: .65rem .8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .5rem;
+  background: #fff;
+}
+
+.careerfit-import summary,
+.careerfit-editor-section summary {
+  color: #164e63;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.careerfit-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 2.5vw, 2rem);
+  margin-top: 1rem;
+}
+
+.careerfit-editor-grid .resume-form {
+  max-width: none;
+  margin-top: 0;
+  min-width: 0;
+}
+
+.careerfit-editor-section {
+  padding: 1.1rem;
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: .65rem;
+  margin: 0 0 .8rem;
+  scroll-margin-top: 1rem;
+}
+
+.careerfit-editor-section h2,
+.careerfit-editor-preview > h2 {
+  color: #142d40;
+  font-size: 1.13rem;
+  margin: 0 0 .55rem;
+}
+
+.careerfit-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .2rem .8rem;
+}
+
+.careerfit-field-hint {
+  color: #475569;
+  font-size: .85rem;
+}
+
+.careerfit-editor .careerfit-entry {
+  padding: .2rem .8rem .5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .4rem;
+  margin: .75rem 0 0;
+}
+
+.careerfit-entry legend {
+  font-size: .92rem;
+  color: #164e63;
+}
+
+.careerfit-editor-preview {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: .1rem .15rem 1rem;
+}
+
+.careerfit-document.review-preview {
+  padding: clamp(1rem, 3vw, 1.85rem);
+  margin-block: 0;
+  color: #273342;
+  background: white;
+  font: 11pt/1.36 Calibri, Carlito, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.careerfit-document h2,
+.flow-document .careerfit-document header > h2 {
+  margin: 0;
+  font-size: 29pt;
+  line-height: 1.1;
+  color: #142d40;
+}
+
+.careerfit-document .resume-professional-title {
+  margin: .45rem 0 .25rem;
+  color: #164e63;
+  font-size: 14pt;
+  font-weight: bold;
+}
+
+.careerfit-document .resume-contact {
+  font-size: 10pt;
+  margin: .12rem 0;
+  color: #273342;
+}
+
+.careerfit-document h3,
+.flow-document .careerfit-document h3 {
+  color: #164e63;
+  font-size: 12pt;
+  margin: .9rem 0 .35rem;
+  border-bottom: 1px solid #cbd5e1;
+  padding-bottom: .2rem;
+}
+
+.careerfit-document h4 {
+  margin: .45rem 0 .15rem;
+  font-size: 12pt;
+  color: #273342;
+}
+
+.careerfit-document p,
+.careerfit-document .resume-points {
+  margin: .2rem 0;
+}
+
+.careerfit-document .resume-entry-detail {
+  font-size: 10pt;
+  color: #273342;
+}
+
+.careerfit-document .resume-points {
+  padding-inline-start: 1.2rem;
+}
+
+.careerfit-document .resume-gap {
+  height: .3rem;
+}
+
+@media (max-width: 820px) {
+  .careerfit-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .careerfit-editor-preview {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .careerfit-section-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .careerfit-section-nav a {
+    padding: .38rem .5rem;
+    text-decoration: none;
+  }
+
+  .careerfit-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1,9 +1,11 @@
-export type ResumeLine = { kind: "heading" | "bullet" | "paragraph" | "space"; text: string };
-export type ResumeSection = "summary" | "experience" | "education" | "skills" | "other";
+export type ResumeLine = { kind: "heading" | "bullet" | "paragraph" | "space" | "detail"; text: string };
+export type ResumeSection = "summary" | "experience" | "education" | "skills" | "other" | "projects" | "languages" | "certifications";
 
-export function resumeLine(section: ResumeSection, line: string): ResumeLine {
+export function resumeLine(section: ResumeSection, line: string, model = false): ResumeLine {
   const text = line.trim();
   if (!text) return { kind: "space", text };
+  if (model && /^>\s/u.test(text)) return { kind: "detail", text: text.slice(2).replace(/^\|\s*/u, "") };
+  if (model && /^##\s/u.test(text)) return { kind: "heading", text: text.slice(3).replace(/^\|\s*/u, "") };
   const bullet = text.match(/^(?:[-*•▪◦‣]\s*|\d+[.)]\s+)(.+)$/u);
   if (bullet) return { kind: "bullet", text: bullet[1] };
   if (section !== "experience" && section !== "education") return { kind: "paragraph", text };
@@ -19,12 +21,12 @@ export function resumeLine(section: ResumeSection, line: string): ResumeLine {
 }
 
 export type ResumeBlock = { kind: "list"; items: string[] } |
-  { kind: "heading" | "paragraph" | "space"; text: string };
+  { kind: "heading" | "paragraph" | "space" | "detail"; text: string };
 
-export function resumeBlocks(section: ResumeSection, lines: string[]): ResumeBlock[] {
+export function resumeBlocks(section: ResumeSection, lines: string[], model = false): ResumeBlock[] {
   const blocks: ResumeBlock[] = [];
   for (const line of lines) {
-    const { kind, text } = resumeLine(section, line);
+    const { kind, text } = resumeLine(section, line, model);
     if (kind !== "bullet") {
       if (kind !== "space" || (blocks.length && blocks.at(-1)?.kind !== "space")) blocks.push({ kind, text });
       continue;
@@ -35,4 +37,8 @@ export function resumeBlocks(section: ResumeSection, lines: string[]): ResumeBlo
   }
   if (blocks.at(-1)?.kind === "space") blocks.pop();
   return blocks;
+}
+
+export function skillCategory(line: string) {
+  return line.match(/^([^:]{1,45}:)\s+(.+)$/u)?.slice(1);
 }

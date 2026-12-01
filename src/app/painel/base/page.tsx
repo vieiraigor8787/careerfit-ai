@@ -32,7 +32,7 @@ export default async function ResumeBasePage({
   const viewingHistory = Boolean(selected && selected !== active);
 
   return (
-    <main className="intro account resume-page flow-page">
+    <main className="intro account resume-page flow-page careerfit-base-page">
       <Link className="brand" href="/painel">Seu painel</Link>
       <h1>Meu currículo base</h1>
       <p className="description">O mesmo currículo serve de base para todas as vagas.</p>
@@ -62,7 +62,7 @@ export default async function ResumeBasePage({
             <section className="resume-section">
               <h2>Revisão {selectedRevision.data.revision_number}</h2>
               <p>{content.name}{content.email && ` · ${content.email}`}</p>
-              <div className="resume-history">{[content.summary, content.experience, content.education, content.skills, content.other, examples].filter(Boolean).join("\n\n")}</div>
+              <div className="resume-history">{[content.professionalTitle, content.city, content.phone, content.linkedin, content.github, content.portfolio, content.summary, content.skills, content.experience, content.projects, content.education, content.languages, content.certifications, content.other, examples].filter(Boolean).join("\n\n")}</div>
               <form action={activateBase}>
                 <input type="hidden" name="revision" value={selected} />
                 <input type="hidden" name="active" value={active} />

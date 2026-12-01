@@ -22,6 +22,9 @@ Unicidades adicionais em `(base_id, revision_number)`, `(proposal_id, revision_n
 
 Na D04, o conteúdo confirmado guarda nome, e-mail opcional, seções de texto e o texto que a pessoa preferir manter sem classificação. A confirmação usa a identidade verificada e cria e ativa a revisão na mesma transação. O Postgres calcula o SHA-256 da representação JSONB. Reenvio de conteúdo idêntico à revisão ativa reaproveita essa revisão. A ativação muda o ponteiro da base e preserva as revisões existentes. Edições concorrentes que alterariam uma revisão ativa diferente recebem conflito.
 
+O editor do modelo grava as novas revisões da base com schema 2. O conteúdo mantém os campos de texto já usados na adaptação e inclui título profissional, contatos, projetos, idiomas e certificações. O documento aprovado leva o marcador do modelo no próprio conteúdo, assim a prévia e os renderizadores usam a mesma ordem e hierarquia. Revisões anteriores usam o schema em que foram gravadas.
+
+
 ## Aprovação e publicação
 
 1. A requisição carrega o ID e o hash da revisão exibida. O SHA-256 cobre a representação JSONB de `review-v1`, os IDs da proposta, base e vaga confirmadas, o idioma, os IDs aceitos em ordem canônica, a versão do template e o conteúdo consolidado. A D13 acrescenta `ats-standard-en-v1` para revisões novas com idioma `en`, preservando o template gravado nas revisões anteriores.

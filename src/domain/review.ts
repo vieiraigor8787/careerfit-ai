@@ -1,5 +1,5 @@
 import { importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
-import { isRevisionId, parseResumeContent, resumeFields, type ResumeContent } from "./resume";
+import { isRevisionId, parseResumeContent, storedResumeFields, type ResumeContent } from "./resume";
 
 const changeId = /^c[1-9]\d?$/;
 export const isReviewHash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -26,9 +26,13 @@ export type SavedReview = { id: string; number: number; hash: string; acceptedId
 export type ApprovedVersion = { id: string; number: number; status: "pending" | "rendering" | "ready" | "failed" };
 
 export function readReviewContent(value: unknown): ResumeContent | null {
-  if (!parseResumeContent(value)) return null;
+  const parsed = parseResumeContent(value);
+  if (!parsed) return null;
   const stored = value as ResumeContent;
-  return Object.fromEntries(resumeFields.map(({ key }) => [key, stored[key]])) as ResumeContent;
+  for (const { key } of storedResumeFields) {
+    if (typeof parsed[key] === "string") parsed[key] = stored[key]!;
+  }
+  return parsed;
 }
 
 export function consolidateReview(base: ResumeContent, input: ProposalInput, output: ProposalOutput, accepted: string[]) {
@@ -37,7 +41,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   if (changes.length !== accepted.length) return null;
   const content = { ...base };
   const targets = new Set<string>();
-  let imported: { section: keyof ResumeContent; text: string } | undefined;
+  let imported: { section: typeof input.facts[number]["section"]; text: string } | undefined;
 
   for (const change of changes) {
     const target = input.facts.find(fact => fact.id === change.factId);
@@ -50,14 +54,14 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     if (target.fromImport) return null;
     const section = change.operation === "focus_summary" ? "summary" : target.section;
     const targetKey = output.schemaVersion >= 3 && change.operation === "rewrite_fact" &&
-      section === "experience" ? target.id : section;
+      (section === "experience" || section === "projects") ? target.id : section;
     if (targets.has(targetKey)) return null;
     targets.add(targetKey);
-    const lines = content[target.section].split("\n");
+    const lines = (content[target.section] ?? "").split("\n");
     if (change.operation !== "promote_fact") {
       const line = Number(target.id.split(":")[1]) - 1;
       const replacement = proposalTextReplacement(change, input, output.requirements);
-      if (!replacement || !Number.isSafeInteger(line) || base[target.section].split("\n")[line]?.trim() !== target.text) return null;
+      if (!replacement || !Number.isSafeInteger(line) || (base[target.section] ?? "").split("\n")[line]?.trim() !== target.text) return null;
       if (change.operation === "focus_summary") {
         const originalSummary = base.summary.split("\n").map(value => value.trim()).filter(Boolean);
         const summaryFacts = input.facts.filter(fact => fact.section === "summary" && !fact.fromImport);

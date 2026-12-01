@@ -8,12 +8,13 @@ export const proposalPromptVersion = "proposal-v4";
 export const proposalLimits = { description: 20000, requirements: 24, changes: 5, seconds: 30 } as const;
 export const proposalSections = {
   summary: "Resumo", experience: "Experiência", education: "Formação", skills: "Competências", other: "Texto do currículo",
+  projects: "Projetos relevantes", languages: "Idiomas", certifications: "Certificações",
 } as const;
 
 export type ProposalLanguage = "pt-BR" | "en";
 type Section = keyof typeof proposalSections;
 type Fact = { id: string; section: Section; text: string; fromImport?: true };
-export type ProposalInput = { language: ProposalLanguage; description: string; facts: Fact[]; canReplaceSummary: boolean };
+export type ProposalInput = { language: ProposalLanguage; description: string; facts: Fact[]; canReplaceSummary: boolean; model?: true };
 export type ProposalRequest = { snapshotId: string; baseRevisionId: string; idempotencyKey: string; language: ProposalLanguage; externalConsent?: boolean };
 type Requirement = { id: string; priority: "required" | "preferred" | "unspecified"; quote: string; state: "evidenced" | "gap"; evidenceIds: string[]; relatedEvidenceIds?: string[] };
 export type Change = { id: string; operation: "promote_fact" | "focus_summary" | "rewrite_fact" | "include_imported_fact"; factId: string; requirementIds: string[]; supportingFactIds?: string[]; replacement?: string };
@@ -37,10 +38,10 @@ export function prepareProposalInput(base: ResumeContent, description: string, l
     !/\b[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\/|www\.|(?:\+\d{1,3}\s*)?(?:\(\d{2,3}\)\s*)?\d{4,5}[- .]\d{4}\b/i.test(text);
   const facts: Fact[] = [];
   for (const section of Object.keys(proposalSections) as Section[]) {
-    const lines = base[section].split("\n");
+    const lines = (base[section] ?? "").split("\n");
     for (const [index, value] of lines.entries()) {
       const text = value.trim();
-      if (!usable(text)) continue;
+      if (!usable(text) || (base.modelVersion && /^(?:##|>)\s/u.test(text))) continue;
       facts.push({ id: `${section}:${index + 1}`, section, text });
     }
   }
@@ -53,7 +54,7 @@ export function prepareProposalInput(base: ResumeContent, description: string, l
     const text = line.trim();
     if (usable(text) && !facts.some(fact => fact.text === text)) facts.push({ id: "example:" + (index + 1), section: "other", text, fromImport: true });
   }
-  return { language, description, facts, canReplaceSummary };
+  return { language, description, facts, canReplaceSummary, ...(base.modelVersion ? { model: true } : {}) };
 }
 
 export function proposalTextReplacement(change: Change, input: ProposalInput, requirements: Requirement[]): string | null {
@@ -169,11 +170,11 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
       if (discardInvalid) continue;
       return null;
     }
-    const experienceRewrite = modern && operation === "rewrite_fact" && fact.section === "experience";
+    const experienceRewrite = modern && operation === "rewrite_fact" && (fact.section === "experience" || fact.section === "projects");
     const target = inclusion ? "imported" : operation === "focus_summary" ? "summary"
       : experienceRewrite ? factId : fact.section;
     if (changedTargets.has(target) || (experienceRewrite && experienceRewrites === 2) ||
-      (modern && operation === "promote_fact" && fact.section !== "skills")) {
+      ((modern || input.model) && operation === "promote_fact" && fact.section !== "skills")) {
       if (value.schemaVersion === 1) return null;
       continue;
     }
@@ -183,8 +184,8 @@ export function validateProposal(value: unknown, input: ProposalInput, mode: "st
       : fact.text;
     if (authored && writes && (
       (operation === "focus_summary" && !input.canReplaceSummary) ||
-      sourceFacts.some(item => (!inclusion && item.fromImport) || !["summary", "experience", "other"].includes(item.section) ||
-        resumeLine(item.section, item.text).kind === "heading") ||
+      sourceFacts.some(item => (!inclusion && item.fromImport) || !["summary", "experience", "other", "projects"].includes(item.section) ||
+        /^#{1,4}\s/u.test(item.text) || resumeLine(item.section, item.text).kind === "heading") ||
       (operation === "rewrite_fact" && fact.section === "summary") ||
       !authoredReplacement(replacement, sourceFacts.map(item => item.text), original, operation === "focus_summary")
     )) continue;

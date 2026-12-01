@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import { resumeDocument, reviewTemplateForLanguage } from "../../../../../domain/export";
 import { externalProposalSchemaVersion, type ProposalInput, type ProposalOutput, type ProposalPreview } from "../../../../../domain/proposal";
-import { resumeFields, type ResumeContent } from "../../../../../domain/resume";
+import { storedResumeFields, type ResumeContent } from "../../../../../domain/resume";
 import { consolidateReview, type ApprovedVersion, type SavedReview } from "../../../../../domain/review";
+import { ResumeDocumentView } from "../../../base/resume-document-view";
 import { ChangeDetails } from "../../change-details";
 import { RequirementDetails } from "../../requirement-details";
 
@@ -71,7 +72,7 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
         current = result.review as SavedReview;
         setReview(current);
       }
-      if (current.templateVersion !== template || !resumeFields.every(({ key }) => current.content[key] === content[key])) {
+      if (current.templateVersion !== template || current.content.modelVersion !== content.modelVersion || !storedResumeFields.every(({ key }) => current.content[key] === content[key])) {
         setFeedback("O currículo salvo foi atualizado. Confira o conteúdo e tente aprovar novamente.");
         return;
       }
@@ -95,22 +96,7 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
     <>
       {stale && !version && <p role="alert">A base ou a descrição mudou. Volte à vaga e gere um novo rascunho.</p>}
       {document && <section className="resume-section flow-document" aria-label="Currículo que será exportado">
-        <div className="review-preview" lang={document.language}>
-          <h2>{document.name}</h2>
-          {[document.email, ...document.contact].filter(Boolean).map((line, index) => <p className="resume-contact" key={index}>{line}</p>)}
-          {document.sections.map(section => (
-            <section key={section.title}>
-              <h3>{section.title}</h3>
-              {section.blocks ? section.blocks.map((block, index) => {
-                if (block.kind === "list") return <ul className="resume-points" key={index}>{block.items.map((text, item) =>
-                  <li key={item}>{text}</li>)}</ul>;
-                if (block.kind === "heading") return <h4 key={index}>{block.text}</h4>;
-                if (block.kind === "space") return <div className="resume-gap" key={index} aria-hidden="true" />;
-                return <p key={index}>{block.text}</p>;
-              }) : <p className="resume-history">{section.lines.join("\n")}</p>}
-            </section>
-          ))}
-        </div>
+        <ResumeDocumentView document={document} />
       </section>}
       {output.schemaVersion === externalProposalSchemaVersion && !output.changes.some(change => change.replacement) &&
         <p role="status">Nenhuma nova redação passou pela conferência de fatos. Confira o currículo antes de aprovar.</p>}

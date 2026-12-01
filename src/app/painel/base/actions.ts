@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isRevisionId, parseResumeContent, parseResumeExamples, resumeFields } from "../../../domain/resume";
+import { isRevisionId, parseResumeContent, parseResumeExamples, storedResumeFields } from "../../../domain/resume";
 import { getSessionClient } from "../../../server/supabase";
 
 async function signedInClient() {
@@ -14,7 +14,8 @@ async function signedInClient() {
 }
 
 export async function confirmBase(_previous: string | null, form: FormData): Promise<string | null> {
-  const content = parseResumeContent(Object.fromEntries(resumeFields.map(({ key }) => [key, form.get(key)])));
+  const stored = Object.fromEntries(storedResumeFields.map(({ key }) => [key, form.get(key)]));
+  const content = parseResumeContent({ ...stored, ...(form.get("modelVersion") === "1" ? { modelVersion: 1 } : {}) });
   if (!content) return "Confira o nome, o e-mail e o texto do currículo. O limite total do texto é de 30 mil caracteres.";
   if (form.get("confirmed") !== "yes") return "Confirme que revisou o conteúdo antes de salvar.";
   const expected = form.get("active");

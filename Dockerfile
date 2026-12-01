@@ -15,6 +15,8 @@ FROM mcr.microsoft.com/playwright:v1.65.1-noble
 COPY --from=node-runtime /usr/local/ /usr/local/
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=10000
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-crosextra-carlito \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build --chown=pwuser:pwuser /app/package.json ./
 COPY --from=build --chown=pwuser:pwuser /app/.next ./.next

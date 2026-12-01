@@ -8,8 +8,22 @@ export const resumeFields = [
   { key: "other", label: "Texto do currículo", max: 30000 },
 ] as const;
 
+export const resumeModelFields = [
+  { key: "professionalTitle", label: "Título profissional", max: 180 },
+  { key: "city", label: "Cidade e UF", max: 120 },
+  { key: "phone", label: "Telefone", max: 60 },
+  { key: "linkedin", label: "LinkedIn", max: 500 },
+  { key: "github", label: "GitHub", max: 500 },
+  { key: "portfolio", label: "Portfólio", max: 500 },
+  { key: "projects", label: "Projetos relevantes", max: 30000 },
+  { key: "languages", label: "Idiomas", max: 30000 },
+  { key: "certifications", label: "Certificações", max: 30000 },
+] as const;
+export const storedResumeFields = [...resumeFields, ...resumeModelFields] as const;
+export type ResumeModelField = (typeof resumeModelFields)[number]["key"];
+
 type ResumeField = (typeof resumeFields)[number]["key"];
-export type ResumeContent = Record<ResumeField, string>;
+export type ResumeContent = Record<ResumeField, string> & Partial<Record<ResumeModelField, string>> & { modelVersion?: 1 };
 export const maxResumeCharacters = 30000;
 export const maxResumeFileBytes = 5 * 1024 * 1024;
 
@@ -33,8 +47,19 @@ export function parseResumeContent(input: unknown): ResumeContent | null {
     return null;
   }
   if (result.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(result.email)) return null;
+  if (record.modelVersion !== undefined) {
+    if (record.modelVersion !== 1) return null;
+    result.modelVersion = 1;
+    for (const { key, max } of resumeModelFields) {
+      const value = record[key];
+      if (typeof value !== "string" || value.length > max || value.includes("\0") ||
+        (max < 1000 && /[\p{Cc}]/u.test(value))) return null;
+      result[key] = value.replace(/\r\n?/g, "\n").trim();
+    }
+  }
+
   const description = [
-    result.summary, result.experience, result.education, result.skills, result.other,
+    result.summary, result.experience, result.education, result.skills, result.other, result.projects, result.languages, result.certifications,
   ].join("").trim();
   if (!description || description.length > maxResumeCharacters) return null;
 
@@ -93,7 +118,7 @@ export function organizeImportedCopy(base: ResumeContent): { content: ResumeCont
     else excerpts.push(...content.map(text => ({ section: field, text: text.trim() })));
   }
   body.other = additional.join("\n").trim();
-  const seen = new Set(Object.values(body).flatMap(value => value.split("\n").map(comparable)));
+  const seen = new Set(Object.values(body).flatMap(value => typeof value === "string" ? value.split("\n").map(comparable) : []));
   const importedEvidence: ImportedEvidence[] = [];
   for (const excerpt of excerpts) {
     const key = comparable(excerpt.text);

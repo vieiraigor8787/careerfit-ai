@@ -104,7 +104,7 @@ export const syntheticProvider: AdaptationProvider = {
       const first = !seen.has(fact.section);
       seen.add(fact.section);
       if (first || promoted.has(fact.section)) continue;
-      if (fact.section === "experience" || fact.section === "other" || fact.fromImport) continue;
+      if (fact.section === "experience" || fact.section === "other" || fact.fromImport || (input.model && fact.section !== "skills")) continue;
       const links = ranked.filter(item => item.evidenceIds.includes(fact.id)).slice(0, 4);
       if (!links.length) continue;
       promoted.add(fact.section);

@@ -17,11 +17,11 @@ Abra [a aplicação local](http://127.0.0.1:3000). A rota `GET /api/health` veri
 
 A página inicial funciona sem credenciais. Para entrar, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` no `.env.local` ou no `.env`. Em **Entrar → Criar conta**, informe e-mail e senha. O link de confirmação local chega ao Mailpit em `http://127.0.0.1:54324`. Depois de confirmar, a sessão dá acesso ao painel. [Cadastro no preview](docs/preview.md#cadastro-com-e-mail)
 
-Salve **Meu currículo base** uma vez. Importe um PDF textual ou DOCX de até 5 MiB ou cole o texto. O histórico da base permite consultar e reativar alterações anteriores.
+Em **Meu currículo base**, edite as oito seções do modelo e acompanhe a prévia. Use **Adicionar experiência**, **Adicionar projeto** ou **Adicionar formação** para cadastrar mais itens. Se importar um PDF textual ou DOCX de até 5 MiB, o editor propõe o preenchimento dos campos vazios. Você pode consultar e reativar revisões pelo histórico.
 
 Em **Adaptar para uma vaga**, cole o anúncio e salve. Título, empresa e link são opcionais. Para habilitar a leitura de links da cvortex na Sólides em um ambiente Node.js com a saída de rede verificada, use `JOB_URL_IMPORT_ENABLED=true`.
 
-Em **Meu currículo base**, abra **Adicionar experiências de projetos ou do ChatGPT** para registrar experiências que você realizou. A busca opcional em um JSON da exportação lê suas mensagens no navegador. Ao salvar a base, apenas as experiências escritas e confirmadas são guardadas. Uma experiência adicional compatível aparece como escolha na revisão da vaga. [Exportação do ChatGPT](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data)
+Em **Meu currículo base**, abra **Texto complementar** e depois **Adicionar experiências de projetos ou do ChatGPT** para registrar experiências que você realizou. A busca opcional em um JSON da exportação lê suas mensagens no navegador. Ao salvar a base, apenas as experiências escritas e confirmadas são guardadas. Uma experiência adicional compatível aparece como escolha na revisão da vaga. [Exportação do ChatGPT](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data)
 
 Use `AI_PROVIDER=synthetic` ou deixe a configuração de provedor vazia para testar com regras locais. Para registrar propostas localmente, configure `SUPABASE_SECRET_KEY` no `.env.local` com a chave **Secret** do Supabase local. A chave é usada pelo servidor para gravar a saída validada e permanece fora das variáveis `NEXT_PUBLIC_*`.
 
