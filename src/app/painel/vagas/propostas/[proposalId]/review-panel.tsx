@@ -36,7 +36,8 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
   const content = locked && review ? review.content : consolidateReview(base, input, output, acceptedIds)?.content;
   const template = review?.templateVersion ?? reviewTemplateForLanguage(input.language);
   const document = content && resumeDocument(content, template, input.language, output.schemaVersion);
-  const sameAsBase = content && storedResumeFields.every(({ key }) => content[key] === base[key]);
+  const baseline = output.translations ? consolidateReview(base, input, output, [])?.content : base;
+  const sameAsBase = content && baseline && storedResumeFields.every(({ key }) => content[key] === baseline[key]);
 
   async function prepareFiles(target: ApprovedVersion) {
     setRendering(true);
@@ -96,12 +97,14 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
   return (
     <>
       {stale && !version && <p role="alert">A base ou a descrição mudou. Volte à vaga e gere um novo rascunho.</p>}
+      {!locked && !document && input.language === "en" &&
+        <p role="alert">Este rascunho ainda contém trechos em português. Volte à vaga e gere uma nova proposta em inglês.</p>}
       {document && <section className="resume-section flow-document" aria-label="Currículo que será exportado">
         <ResumeDocumentView document={document} />
       </section>}
       {!locked && sameAsBase && <p role="status">{choices.length
-        ? "O currículo está igual à base. Escolha uma sugestão para ver a alteração."
-        : "O currículo está igual à base. Nenhuma alteração para esta vaga passou pela conferência de evidências."}</p>}
+        ? "Escolha uma sugestão para aplicar uma mudança específica desta vaga."
+        : "Nenhuma mudança específica para esta vaga passou pela conferência de evidências."}</p>}
       {choices.length > 0 && <details className="resume-section flow-secondary"
         open={choices.some(choice => "importedAddition" in choice) || undefined}>
         <summary>Ver e escolher as alterações</summary>

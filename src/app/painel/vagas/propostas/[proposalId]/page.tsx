@@ -39,7 +39,7 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
   return (
     <main className="intro account resume-page flow-page">
       <Link className="brand" href={`/painel/vagas?vaga=${proposal.job_id}`}>Voltar à vaga</Link>
-      <h1>Confira seu currículo</h1>
+      <h1>Confira seu currículo em {material.input.language === "en" ? "inglês" : "português"}</h1>
       <p className="description">{material.jobTitle}</p>
       {failed ? <p role="alert">Não foi possível carregar a revisão. Tente de novo.</p> : (
         <ReviewPanel proposalId={proposalId} choices={choices} requirements={preview.requirements}

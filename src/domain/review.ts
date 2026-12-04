@@ -1,5 +1,6 @@
 import { importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
 import { isRevisionId, parseResumeContent, storedResumeFields, type ResumeContent } from "./resume";
+import { englishResumeDetails, resumeHasPortuguese } from "./resume-language";
 
 const changeId = /^c[1-9]\d?$/;
 export const isReviewHash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -42,6 +43,22 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   const content = { ...base };
   const targets = new Set<string>();
   let imported: { section: typeof input.facts[number]["section"]; text: string } | undefined;
+  const linePrefix = /^\s*(?:[-*•▪◦‣]\s*|\d+[.)]\s+)?/u;
+
+  for (const { factId, text } of output.translations ?? []) {
+    if (factId === "professionalTitle") {
+      content.professionalTitle = text;
+      continue;
+    }
+    const fact = input.facts.find(item => item.id === factId && !item.fromImport);
+    if (!fact) return null;
+    const line = Number(factId.split(":")[1]) - 1;
+    const original = base[fact.section]?.split("\n")[line];
+    if (original?.trim() !== fact.text) return null;
+    const lines = content[fact.section]!.split("\n");
+    lines[line] = (original.match(linePrefix)?.[0] ?? "") + text;
+    content[fact.section] = lines.join("\n");
+  }
 
   for (const change of changes) {
     const target = input.facts.find(fact => fact.id === change.factId);
@@ -68,7 +85,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
         if (originalSummary.length !== summaryFacts.length || originalSummary.some((value, index) => value !== summaryFacts[index].text)) return null;
         content.summary = replacement;
       } else {
-        const prefix = change.replacement ? lines[line].match(/^\s*(?:[-*•▪◦‣]\s*|\d+[.)]\s+)?/u)?.[0]
+        const prefix = change.replacement || output.translations ? lines[line].match(linePrefix)?.[0]
           : lines[line].match(/^\s*/u)?.[0];
         lines[line] = (prefix ?? "") + replacement;
         content[target.section] = lines.join("\n");
@@ -77,7 +94,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     }
     const positions = input.facts.filter(fact => fact.section === target.section && !fact.fromImport).map(fact => {
       const line = Number(fact.id.split(":")[1]) - 1;
-      return Number.isSafeInteger(line) && lines[line]?.trim() === fact.text ? line : -1;
+      return Number.isSafeInteger(line) && base[target.section]?.split("\n")[line]?.trim() === fact.text ? line : -1;
     });
     const from = positions.indexOf(Number(target.id.split(":")[1]) - 1);
     if (positions.includes(-1) || from < 1) return null;
@@ -89,5 +106,12 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   }
 
   if (imported) content[imported.section] = [content[imported.section], imported.text].filter(Boolean).join("\n");
+  if (output.translations && content.modelVersion) {
+    for (const section of ["experience", "projects", "education"] as const) {
+      const text = content[section];
+      if (text) content[section] = englishResumeDetails(text);
+    }
+  }
+  if (input.language === "en" && resumeHasPortuguese(content)) return null;
   return parseResumeContent(content) ? { acceptedIds: changes.map(change => change.id), content } : null;
 }

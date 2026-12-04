@@ -33,7 +33,7 @@ Igor e a esposa precisam adaptar currículos para vagas específicas com menos t
 
 ## Template e idiomas
 
-Interface em português do Brasil. A pessoa escolhe português ou inglês para a adaptação e usa uma revisão confirmada já redigida no idioma desejado. Manter nomes de empresas, cargos oficiais, datas e qualificações como registrados. Usar template A4 de uma coluna com estilos semânticos, margens consistentes e paginação entre blocos ou bullets. Colocar nome e contatos no corpo. Evitar tabelas de layout, ícones como rótulos, caixas de texto e imagens com informação essencial. Uma página é preferência para currículos curtos. A versão pode usar mais páginas para preservar legibilidade. O MVP valida leitura e ordem do texto em ambos os formatos.
+Interface em português do Brasil. A pessoa escolhe português ou inglês antes de gerar. Com o OpenRouter, o rascunho em inglês traduz o texto profissional da base confirmada e valida as traduções junto das sugestões. No modo sintético, a geração em inglês exige uma base já redigida em inglês. Manter nomes de empresas, cargos oficiais, datas e qualificações como registrados. Usar template A4 de uma coluna com estilos semânticos, margens consistentes e paginação entre blocos ou bullets. Colocar nome e contatos no corpo. Evitar tabelas de layout, ícones como rótulos, caixas de texto e imagens com informação essencial. Uma página é preferência para currículos curtos. A versão pode usar mais páginas para preservar legibilidade. O MVP valida leitura e ordem do texto em ambos os formatos.
 
 ## Indicadores do piloto
 
@@ -46,4 +46,4 @@ Interface em português do Brasil. A pessoa escolhe português ou inglês para a
 
 - Busca automática de vagas, candidatura automática, gestão de contatos e conta compartilhada.
 - Galeria de templates, OCR, formulários de currículo proprietário e navegação em páginas autenticadas.
-- Edição livre de fatos no preview, pontuação universal de ATS, tradução de certificações e geração de carta de apresentação.
+- Edição livre de fatos no preview, pontuação universal de ATS, tradução oficial de credenciais e geração de carta de apresentação.

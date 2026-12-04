@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { resumeDocument, reviewTemplateForLanguage } from "../src/domain/export";
-import { prepareProposalInput, presentProposal, validateProposal, type ProposalInput } from "../src/domain/proposal";
+import { englishProposalSchemaVersion, prepareProposalInput, presentProposal, validateProposal, type ProposalInput } from "../src/domain/proposal";
 import { consolidateReview } from "../src/domain/review";
 import { blankResume, parseResumeContent, resumeModelFields } from "../src/domain/resume";
 import { renderDocx, resumeHtml } from "../src/server/exports/renderers";
@@ -34,7 +34,86 @@ function transport(output: unknown, supportedIds: string[] = []) {
   return vi.fn<typeof fetch>().mockResolvedValueOnce(response(output)).mockResolvedValueOnce(response({ supportedIds }));
 }
 
+const cxBase = {
+  ...base, other: "", skills: "Node.js, Grafana, React", summary: "Desenvolvimento de produtos digitais.",
+  experience: "Software Engineer · Oficina Exemplo · 2021–2025\n- Trabalhei no desenvolvimento de APIs em Node.js para conectar o atendimento ao CRM.\n- Configurei alertas de 3 serviços no Grafana.\n- Desenvolvi interfaces acessíveis com React.",
+  education: "Bacharelado em Sistemas de Informação.",
+};
+const cxDescription = "Senior backend development with Node.js or Go, AWS and system integrations are mandatory.\nBuild and consume APIs.\nGrafana for monitoring.\nAdvanced English.";
+const cxTranslations = [
+  { factId: "summary:1", text: "Digital product development." },
+  { factId: "experience:2", text: "Developed Node.js APIs to connect the support platform to the CRM." },
+  { factId: "experience:3", text: "Configured alerts for 3 services in Grafana." },
+  { factId: "experience:4", text: "Developed accessible interfaces with React." },
+  { factId: "education:1", text: "Bachelor’s degree in Information Systems." },
+  { factId: "skills:1", text: "Node.js, Grafana, React" },
+];
+const translationIds = cxTranslations.map(({ factId }) => `t:${factId}`);
+
+const cxRequirements = [
+  { ...react, quote: cxDescription.split("\n")[0], state: "gap", evidenceIds: [], relatedEvidenceIds: ["experience:2"] },
+  { ...tests, quote: "Advanced English.", state: "gap", evidenceIds: [] },
+];
+
+const englishInput = (description: string) => prepareExternalInput(prepareProposalInput(cxBase, description, "en"), cxBase, true, true);
+
 describe("OpenRouter", () => {
+  it("gera dois currículos inteiramente em inglês e muda a ênfase entre CX Tech e uma vaga de interfaces", async () => {
+    const cases = [
+      { description: cxDescription, requirements: cxRequirements, skill: "Node.js" },
+      { description: "Accessible React interfaces.", requirements: [{ ...react, quote: "React", evidenceIds: ["experience:4"] }], skill: "React" },
+    ];
+    const reviews = await Promise.all(cases.map(async ({ description, requirements, skill }) => {
+      const prepared = englishInput(description);
+      const fetcher = transport({ schemaVersion: englishProposalSchemaVersion, requirements, changes: [], translations: cxTranslations }, translationIds);
+      const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
+      if (!output) throw Error("A vaga deve gerar uma proposta em inglês");
+      expect(validateProposal(JSON.parse(JSON.stringify(output)), prepared)).toEqual(output);
+      const audit = JSON.parse(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).messages[1].content);
+      expect(audit.drafts).toContainEqual({ id: "t:experience:2", language: "en", translation: true,
+        text: cxTranslations[1].text, sources: ["Trabalhei no desenvolvimento de APIs em Node.js para conectar o atendimento ao CRM."] });
+      const generation = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+      expect(generation.response_format.json_schema.schema.required).toContain("translations");
+      expect(generation.messages[1].content).not.toMatch(/Pessoa Fictícia|example\.com/);
+      const review = consolidateReview(cxBase, prepared, output, output.changes.map(({ id }) => id));
+      if (!review) throw Error("A revisão em inglês deve poder ser salva");
+      expect(review.content.summary).toContain(skill);
+      expect(review.content.summary).not.toBe(cxTranslations[0].text);
+      if (skill === "Node.js") {
+        expect(output.requirements[0]).toMatchObject({ state: "gap", evidenceIds: [] });
+        expect(output.requirements[1]).toMatchObject({ quote: "Advanced English.", state: "gap" });
+        expect(output.requirements).toContainEqual(expect.objectContaining({ quote: "Node.js", evidenceIds: expect.arrayContaining(["experience:2"]) }));
+      }
+      const document = resumeDocument(review.content, reviewTemplateForLanguage("en"), "en", output.schemaVersion);
+      if (!document) throw Error("Documento em inglês esperado");
+      expect(resumeHtml(document)).toContain('<html lang="en">');
+      const extracted = await extractDocument(await renderDocx(document), "docx");
+      expect(extracted.text).toContain("Bachelor’s degree in Information Systems.");
+      expect(extracted.text).toContain("Software Engineer · Oficina Exemplo · 2021–2025");
+      expect(extracted.text).not.toMatch(/AWS|Bacharelado|Trabalhei no|Advanced English/);
+      return review.content;
+    }));
+    expect(reviews[0].summary).not.toEqual(reviews[1].summary);
+    expect(reviews[0].experience).not.toEqual(reviews[1].experience);
+  });
+
+  it("rejeita inglês incompleto, em português ou com tradução sem suporte", async () => {
+    const prepared = englishInput(cxDescription);
+    const result = { schemaVersion: englishProposalSchemaVersion, requirements: cxRequirements, changes: [], translations: cxTranslations };
+    const portuguese = cxTranslations.map(item => item.factId === "summary:1" ? { ...item, text: cxBase.summary } : item);
+    for (const [output, supported] of [
+      [{ ...result, translations: cxTranslations.slice(1) }, translationIds],
+      [{ ...result, translations: portuguese }, translationIds],
+      [result, translationIds.slice(1)],
+    ] as const) {
+      const fetcher = transport(output, [...supported]);
+      await expect(runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher)))
+        .resolves.toMatchObject({ output: null, failure: "invalid_output" });
+    }
+    const legacy = { schemaVersion: 4 as const, requirements: [], changes: [] };
+    expect(consolidateReview(cxBase, prepared, legacy, [])).toBeNull();
+  });
+
   it("só ativa o adaptador remoto com configuração explícita e aceita modelo específico", () => {
     expect(configuredProvider(undefined, "ficticio")?.provider).toBe("synthetic");
     expect(configuredProvider("openrouter", "ficticio")?.model).toBe("openrouter/auto");

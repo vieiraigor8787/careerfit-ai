@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isRevisionId } from "../../../domain/resume";
 import type { ProposalLanguage } from "../../../domain/proposal";
@@ -17,20 +16,20 @@ const messages: Record<string, string> = {
   input_budget: "Os trechos da vaga e da base excedem o limite de envio. Confirme versões mais curtas.",
   consent_required: "Confirme o envio dos trechos ao OpenRouter para gerar a proposta.",
   invalid_output: "A resposta do provedor não passou na validação. Tente gerar novamente.",
+  translation_unavailable: "A tradução está indisponível neste ambiente. Para gerar em inglês aqui, confirme uma base já escrita em inglês.",
   generation_failed: "O provedor não conseguiu gerar a adaptação. Tente novamente em instantes.",
 };
 
-export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
-  jobId: string; snapshotId: string; baseRevisionId: string; external: boolean;
+export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, initialLanguage }: {
+  jobId: string; snapshotId: string; baseRevisionId: string; external: boolean; initialLanguage: ProposalLanguage;
 }) {
   const router = useRouter();
   const key = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [proposalId, setProposalId] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
-  const [language, setLanguage] = useState<ProposalLanguage>("pt-BR");
+  const [language, setLanguage] = useState<ProposalLanguage>(initialLanguage);
 
   async function generate() {
     setBusy(true);
@@ -45,11 +44,11 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
       const result = await response.json();
       if (response.status === 202) {
         setPending(true);
-      } else if (response.ok && result.status === "ready" && isRevisionId(result.proposalId)) {
-        setProposalId(result.proposalId);
+      } else if (response.ok && result.status === "ready" && isRevisionId(result.proposalId) && result.language === language) {
+        key.current = null;
         router.push("/painel/vagas/propostas/" + result.proposalId);
       } else {
-        if (["expired", "invalid_output", "generation_failed"].includes(result.status)) key.current = null;
+        if (["ready", "expired", "invalid_output", "generation_failed"].includes(result.status)) key.current = null;
         setError(messages[result.status] ?? "Não foi possível gerar a proposta. Tente novamente.");
       }
     } catch {
@@ -63,33 +62,24 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external }: {
     <section className="resume-section flow-card" aria-labelledby="proposal-heading">
       <h2 id="proposal-heading">Seu currículo para esta vaga</h2>
       <p>Vamos destacar as experiências que respondem ao anúncio. Você confere o currículo antes de gerar os arquivos.</p>
-      {external && !proposalId && <label className="resume-confirm">
+      <label className="resume-field">
+        Idioma do currículo
+        <select value={language} disabled={busy || pending} onChange={event => {
+          key.current = null;
+          setError("");
+          setLanguage(event.target.value === "en" ? "en" : "pt-BR");
+        }}>
+          <option value="pt-BR">Português (Brasil)</option>
+          <option value="en">Inglês</option>
+        </select>
+      </label>
+      {external && <label className="resume-confirm">
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy || pending} />
         Autorizo o envio ao OpenRouter dos trechos profissionais do currículo e da descrição da vaga.
       </label>}
-      {proposalId ? (
-        <Link className="button" href={"/painel/vagas/propostas/" + proposalId}>Abrir rascunho do currículo</Link>
-      ) : (
-        <>
-          <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
-            {busy ? "Preparando seu currículo…" : pending ? "Consultar rascunho" : "Adaptar meu currículo"}
-          </button>
-          <details className="flow-secondary">
-            <summary>Idioma do documento</summary>
-            <label className="resume-field">
-              Idioma dos títulos
-              <select value={language} disabled={busy || pending} onChange={event => {
-                key.current = null;
-                setError("");
-                setLanguage(event.target.value === "en" ? "en" : "pt-BR");
-              }}>
-                <option value="pt-BR">Português (Brasil)</option>
-                <option value="en">Inglês</option>
-              </select>
-            </label>
-          </details>
-        </>
-      )}
+      <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
+        {busy ? "Preparando seu currículo…" : pending ? "Consultar rascunho" : language === "en" ? "Adaptar em inglês" : "Adaptar em português"}
+      </button>
       {error && <p role="alert">{error}</p>}
       {pending && <p role="status">Seu rascunho ainda está sendo preparado.</p>}
     </section>

@@ -5,11 +5,13 @@ import { requirementPhrase } from "../../domain/rewrite";
 export interface AdaptationProvider {
   readonly provider: string;
   readonly model: string;
-  audit?(drafts: { id: string; text: string; sources: string[] }[], signal: AbortSignal): Promise<{
+  audit?(drafts: AuditDraft[], signal: AbortSignal): Promise<{
     supportedIds: Set<string>; usage?: ProviderUsage;
   }>;
   generate(input: ProposalInput, options: { signal: AbortSignal; schemaVersion: number }): Promise<ProviderResult>;
 }
+
+type AuditDraft = { id: string; text: string; sources: string[]; language?: "en"; translation?: true; requirements?: string[] };
 
 export type ProviderUsage = { resolvedModel: string | null; inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
 export type ProviderResult = { content: unknown; usage?: ProviderUsage };
@@ -19,9 +21,13 @@ export class ProviderError extends Error {
   constructor(readonly kind: ProviderFailure, readonly usage?: ProviderUsage) { super(kind); }
 }
 
-const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git|APIs?|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
+const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git(?:Hub)?|APIs?|Go|AWS|CI\/CD|Datadog|Grafana|Opsgenie|Jira|observability|observabilidade|backend|system integrations|integrações de sistemas|Scrum|Kanban|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
 
-// Recover standalone technologies omitted by the model, using only literal positive evidence.
+function termsIn(text: string): string[] {
+  return [...text.matchAll(technicalTerms)].map(([term]) => term).filter(term => term.toLowerCase() !== "go" || term === "Go");
+}
+
+// Recover literal subskills without treating them as proof of a compound requirement.
 export function supplementLiteralRequirements(output: ProposalOutput, input: ProposalInput): ProposalOutput {
   const requirements = [...output.requirements];
   const seen = new Set(requirements.map(item => requirementPhrase(item.quote)));
@@ -29,11 +35,12 @@ export function supplementLiteralRequirements(output: ProposalOutput, input: Pro
     .map(fact => ({ ...fact, searchable: searchableEvidence(fact.text, input.language) }))
     .sort((a, b) => Number(b.section === "experience") - Number(a.section === "experience"));
 
-  for (const line of input.description.split("\n")) {
+  const standalone = input.description.split("\n").map(line => line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, ""))
+    .filter(line => termsIn(line).includes(line));
+  const candidates = [...output.requirements.filter(item => item.priority === "required").flatMap(item => termsIn(item.quote)),
+    ...standalone, ...output.requirements.flatMap(item => termsIn(item.quote))];
+  for (const quote of candidates) {
     if (requirements.length === proposalLimits.requirements) break;
-    const quote = line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, "");
-    const term = [...quote.matchAll(technicalTerms)].find(match => match[0] === quote);
-    if (!term) continue;
     const phrase = requirementPhrase(quote);
     if (seen.has(phrase)) continue;
     const evidenceIds = facts.filter(fact => fact.searchable.includes(` ${phrase} `)).slice(0, 2).map(fact => fact.id);
@@ -82,7 +89,7 @@ export const syntheticProvider: AdaptationProvider = {
       if (!phrase || /^(requisitos?|qualificacoes|diferenciais|requirements|skills)$/.test(phrase)) continue;
       const priority = requirementPriority(quote);
       const professional = /^(experiencia|experience)\b/.test(quote.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
-      const terms = [...quote.matchAll(technicalTerms)].map(([term]) => ({ term, evidence: evidenceFor(term) }));
+      const terms = termsIn(quote).map(term => ({ term, evidence: evidenceFor(term) }));
       const list = terms.length > 1 && !quote.includes("/") && terms.map(({ term }) => requirementPhrase(term)).join(" ") ===
         phrase.replace(/\b(e|and)\b/g, " ").replace(/\s+/g, " ").trim();
       if (list) {

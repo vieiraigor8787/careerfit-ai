@@ -12,7 +12,7 @@ function reply(body: object, status: number) {
 }
 
 const responseCode: Record<string, number> = {
-  ready: 200, pending: 202, unavailable: 404, too_long: 422, no_facts: 422, no_description: 422, input_budget: 422, limited: 429,
+  ready: 200, pending: 202, unavailable: 404, too_long: 422, no_facts: 422, no_description: 422, input_budget: 422, translation_unavailable: 422, limited: 429,
   conflict: 409, expired: 409, unconfigured: 503, invalid_output: 502, generation_failed: 502, retry: 503,
 };
 

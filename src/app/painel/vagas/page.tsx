@@ -33,7 +33,7 @@ export default async function JobsPage({ searchParams }: {
   const source = canonicalJobUrl(saved?.source_url) ?? "";
   const past = job && selected !== job.active_snapshot_id;
   const base = saved && !past ? await supabase.from("resume_bases").select("active_revision_id").maybeSingle() : null;
-  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id, schema_version")
+  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id, language")
     .eq("job_id", job.id).eq("job_snapshot_id", selected).eq("base_revision_id", base.data.active_revision_id)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
   const versions = await history;
@@ -45,9 +45,10 @@ export default async function JobsPage({ searchParams }: {
       canImport={process.env.JOB_URL_IMPORT_ENABLED === "true"} />
   );
   const reviewHref = latestProposal?.data && `/painel/vagas/propostas/${latestProposal.data.id}`;
+  const initialLanguage = latestProposal?.data?.language === "en" ? "en" : "pt-BR";
   const adapt = job && selected && base?.data?.active_revision_id && (
     <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
-      baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} />
+      baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} initialLanguage={initialLanguage} />
   );
 
   return (
@@ -69,15 +70,10 @@ export default async function JobsPage({ searchParams }: {
             {editor}
           </section>}
           {job && saved && selected && !past && (adapt ? (
-            reviewHref ? (
-              <section className="resume-section flow-card" aria-label="Seu currículo para esta vaga">
-                <Link className="button" href={reviewHref}>Abrir currículo desta vaga</Link>
-                <details className="flow-secondary">
-                  <summary>Gerar outra proposta</summary>
-                  {adapt}
-                </details>
-              </section>
-            ) : adapt
+            <>
+              {adapt}
+              {reviewHref && <p className="flow-secondary"><Link href={reviewHref}>Abrir a última proposta em {initialLanguage === "en" ? "inglês" : "português"}</Link></p>}
+            </>
           ) : base?.error ? <p role="alert">Não foi possível carregar seu currículo base.</p> : (
             <section className="resume-section flow-card" aria-label="Primeiro acesso">
               <p>Salve seu currículo base uma vez para começar a adaptar suas candidaturas.</p>

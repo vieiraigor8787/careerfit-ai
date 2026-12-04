@@ -1,15 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addTextChanges, groundExternalProposal } from "../../domain/evidence";
 import {
-  externalProposalSchemaVersion, prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
+  englishProposalSchemaVersion, externalProposalSchemaVersion, prepareProposalInput, presentProposal, proposalLimits, proposalPromptVersion, proposalSchemaVersion, validateProposal,
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, organizeImportedCopy, parseResumeContent, parseResumeExamples } from "../../domain/resume";
+import { resumeHasPortuguese } from "../../domain/resume-language";
+import { consolidateReview } from "../../domain/review";
 import { externalInputFits, openRouterPromptVersion, openRouterTimeoutSeconds, prepareExternalInput } from "./openrouter";
 import { ProviderError, supplementLiteralRequirements, type AdaptationProvider, type ProviderUsage } from "./provider";
 
-function schemaFor(provider: AdaptationProvider) {
-  return provider.provider === "openrouter" ? externalProposalSchemaVersion : proposalSchemaVersion;
+function schemaFor(provider: AdaptationProvider, input: ProposalInput) {
+  if (provider.provider !== "openrouter") return proposalSchemaVersion;
+  return input.translationSources ? englishProposalSchemaVersion : externalProposalSchemaVersion;
 }
 
 function mergeUsage(first?: ProviderUsage, second?: ProviderUsage): ProviderUsage | undefined {
@@ -29,7 +32,7 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
   let usage: ProviderUsage | undefined;
   try {
     const timeoutSeconds = provider.provider === "openrouter" ? openRouterTimeoutSeconds : proposalLimits.seconds;
-    const schemaVersion = schemaFor(provider);
+    const schemaVersion = schemaFor(provider, input);
     const signal = AbortSignal.timeout(timeoutSeconds * 1000);
     const result = await provider.generate(input, { signal, schemaVersion });
     usage = result.usage;
@@ -42,11 +45,19 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
     const drafts = candidates.changes.flatMap(change => change.replacement ? [{
       id: change.id, text: change.replacement,
       sources: [change.factId, ...(change.supportingFactIds ?? [])].flatMap(id => input.facts.find(fact => fact.id === id)?.text ?? []),
+      ...(candidates.translations ? { language: "en" as const,
+        requirements: candidates.requirements.filter(item => change.requirementIds.includes(item.id)).map(item => item.quote) } : {}),
     }] : []);
-    if (drafts.length) {
+    const translations = (candidates.translations ?? []).map(({ factId, text }) => ({ id: `t:${factId}`, text,
+      sources: (input.translationSources ?? []).filter(source => source.factId === factId).map(source => source.text),
+      language: "en" as const, translation: true as const }));
+    if (drafts.length || translations.length) {
       if (!provider.audit) throw new ProviderError("incomplete");
-      const audit = await provider.audit(drafts, signal);
+      const audit = await provider.audit([...drafts, ...translations], signal);
       usage = mergeUsage(usage, audit.usage);
+      if (translations.some(translation => !audit.supportedIds.has(translation.id))) {
+        return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", usage) };
+      }
       candidates.changes = candidates.changes.filter(change => !change.replacement || audit.supportedIds.has(change.id));
     }
     const output = validateProposal(addTextChanges(candidates, input), input);
@@ -73,7 +84,8 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   if (snapshot.data.description_text.length > proposalLimits.description) return { status: "too_long" };
   const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language, importedEvidence, parseResumeExamples(revision.data.content_json.examples));
   const external = provider.provider === "openrouter";
-  const input = external ? prepareExternalInput(prepared, base) : prepared;
+  if (!external && request.language === "en" && resumeHasPortuguese(base)) return { status: "translation_unavailable" };
+  const input = external ? prepareExternalInput(prepared, base, true, request.language === "en") : prepared;
   if (!input.facts.length) return { status: "no_facts" };
   if (!input.description) return { status: "no_description" };
   if (external && !externalInputFits(input)) return { status: "input_budget" };
@@ -81,13 +93,13 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   const reservation = await writer.rpc("reserve_adaptation_proposal", {
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
-    p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: schemaFor(provider),
+    p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: schemaFor(provider, input),
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {
     const saved = await db.from("adaptation_proposals").select("output_json").eq("id", reservation.data.proposalId).maybeSingle();
     const output = validateProposal(saved.data?.output_json, input);
-    return output ? { status: "ready", proposalId: reservation.data.proposalId, preview: presentProposal(output, input, base.summary) } : { status: "unavailable" };
+    return output ? { status: "ready", proposalId: reservation.data.proposalId, language: input.language, preview: presentProposal(output, input, base.summary) } : { status: "unavailable" };
   }
   if (reservation.data.status !== "reserved" || !isRevisionId(reservation.data.requestId)) {
     const status: unknown = reservation.data.status;
@@ -95,12 +107,14 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
       .find(item => item === status) ?? "generation_failed" };
   }
 
-  const result = await runProvider(input, provider);
+  const generated = await runProvider(input, provider);
+  const result = generated.output?.translations && !consolidateReview(base, input, generated.output, [])
+    ? { output: null, failure: "invalid_output", metrics: { ...generated.metrics, outcome: "invalid_output" } } : generated;
   const saved = await writer.rpc("record_adaptation_result", {
     p_user_id: userId, p_request_id: reservation.data.requestId, p_output: result.output, p_failure: result.failure, p_metrics: result.metrics,
   });
   if (saved.error) return { status: "retry" };
   if (!result.output) return { status: result.failure };
   if (!isRevisionId(saved.data)) return { status: "expired" };
-  return { status: "ready", proposalId: saved.data, preview: presentProposal(result.output, input, base.summary) };
+  return { status: "ready", proposalId: saved.data, language: input.language, preview: presentProposal(result.output, input, base.summary) };
 }

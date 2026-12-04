@@ -1,5 +1,5 @@
 import { resumeBlocks, type ResumeBlock, type ResumeSection } from "./resume-layout";
-import { externalProposalSchemaVersion, proposalSections, type ProposalLanguage } from "./proposal";
+import { isExternalProposal, proposalSections, type ProposalLanguage } from "./proposal";
 import { resumeMediaTypes, type ResumeContent } from "./resume";
 
 export type ResumeFormat = keyof typeof resumeMediaTypes;
@@ -33,7 +33,7 @@ export function resumeDocument(content: ResumeContent, template: string, languag
     (template === templates.en && language !== "en")) return null;
   const headings = template === templates.en ? englishSections : proposalSections;
   const model = content.modelVersion === 1;
-  const formatted = model || proposalVersion === externalProposalSchemaVersion;
+  const formatted = model || isExternalProposal(proposalVersion);
   const contact: string[] = [];
   const sections: { title: string; lines: string[]; blocks?: ResumeBlock[]; key?: ResumeSection }[] = [];
   const order: ResumeSection[] = model
