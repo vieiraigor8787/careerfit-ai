@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { resumeDocument, reviewTemplateForLanguage } from "../../../../../domain/export";
-import { externalProposalSchemaVersion, type ProposalInput, type ProposalOutput, type ProposalPreview } from "../../../../../domain/proposal";
+import type { ProposalInput, ProposalOutput, ProposalPreview } from "../../../../../domain/proposal";
 import { storedResumeFields, type ResumeContent } from "../../../../../domain/resume";
 import { consolidateReview, type ApprovedVersion, type SavedReview } from "../../../../../domain/review";
 import { ResumeDocumentView } from "../../../base/resume-document-view";
@@ -36,6 +36,7 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
   const content = locked && review ? review.content : consolidateReview(base, input, output, acceptedIds)?.content;
   const template = review?.templateVersion ?? reviewTemplateForLanguage(input.language);
   const document = content && resumeDocument(content, template, input.language, output.schemaVersion);
+  const sameAsBase = content && storedResumeFields.every(({ key }) => content[key] === base[key]);
 
   async function prepareFiles(target: ApprovedVersion) {
     setRendering(true);
@@ -98,8 +99,9 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
       {document && <section className="resume-section flow-document" aria-label="Currículo que será exportado">
         <ResumeDocumentView document={document} />
       </section>}
-      {output.schemaVersion === externalProposalSchemaVersion && !output.changes.some(change => change.replacement) &&
-        <p role="status">Nenhuma nova redação passou pela conferência de fatos. Confira o currículo antes de aprovar.</p>}
+      {!locked && sameAsBase && <p role="status">{choices.length
+        ? "O currículo está igual à base. Escolha uma sugestão para ver a alteração."
+        : "O currículo está igual à base. Nenhuma alteração para esta vaga passou pela conferência de evidências."}</p>}
       {choices.length > 0 && <details className="resume-section flow-secondary"
         open={choices.some(choice => "importedAddition" in choice) || undefined}>
         <summary>Ver e escolher as alterações</summary>

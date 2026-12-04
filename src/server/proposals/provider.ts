@@ -1,5 +1,6 @@
 import { proposalLimits, proposalSchemaVersion, type ProposalInput, type ProposalOutput } from "../../domain/proposal";
-import { requirementPhrase, searchableEvidence } from "../../domain/evidence";
+import { searchableEvidence } from "../../domain/evidence";
+import { requirementPhrase } from "../../domain/rewrite";
 
 export interface AdaptationProvider {
   readonly provider: string;

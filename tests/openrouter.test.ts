@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { resumeDocument, reviewTemplateForLanguage } from "../src/domain/export";
 import { prepareProposalInput, presentProposal, validateProposal, type ProposalInput } from "../src/domain/proposal";
 import { consolidateReview } from "../src/domain/review";
-import { blankResume } from "../src/domain/resume";
+import { blankResume, parseResumeContent, resumeModelFields } from "../src/domain/resume";
+import { renderDocx, resumeHtml } from "../src/server/exports/renderers";
 import { configuredProvider } from "../src/server/proposals/config";
 import { createOpenRouterProvider, externalInputFits, prepareExternalInput } from "../src/server/proposals/openrouter";
 import { runProvider } from "../src/server/proposals/service";
+import { extractDocument } from "../src/server/resume/extract-document.mjs";
 
 const base = { ...blankResume(), name: "Pessoa Fictícia", email: "cv@example.com", summary: "Desenvolvimento web.",
   experience: "Engenheira de Software · Estúdio Exemplo · 2020–2024\n- Desenvolvi interfaces com React para 12 produtos.\nAutomatizei testes de componentes.\nRua Teste, 42",
@@ -78,7 +81,83 @@ describe("OpenRouter", () => {
     const audit = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
     expect(JSON.parse(audit.messages[1].content).drafts.map(({ id }: { id: string }) => id)).toEqual(["c2"]);
     expect(audit.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
-    expect(output?.changes).toEqual([]);
+    expect(output?.changes.map(change => change.operation)).toEqual(["focus_summary", "rewrite_fact"]);
+    expect(presentProposal(output!, input, base.summary).changes.map(change => change.after)).not.toEqual(expect.arrayContaining([bad.replacement]));
+    expect(JSON.stringify(output)).not.toMatch(/400 produtos|migração para Kubernetes/);
+  });
+
+  it("personaliza duas vagas com os fatos confirmados quando o modelo omite a redação", async () => {
+    const jobs = [
+      { description: "React\nKubernetes obrigatório", requirement: react, expected: "Desenvolvimento de interfaces com React para 12 produtos." },
+      { description: "Testes de componentes\nKubernetes obrigatório", requirement: tests, expected: "Automação de testes de componentes." },
+    ];
+    const reviews = await Promise.all(jobs.map(async ({ description, requirement, expected }) => {
+      const prepared = makeInput(description);
+      const gap = { ...react, id: "r3", quote: "Kubernetes obrigatório", state: "gap", evidenceIds: [] };
+      const fetcher = transport({ schemaVersion: 4, requirements: [gap, requirement], changes: [] });
+      const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      if (!output) throw Error("Proposta esperada");
+      const reopened = validateProposal(JSON.parse(JSON.stringify(output)), prepared);
+      if (!reopened) throw Error("A proposta salva deve reabrir");
+      expect(reopened).toEqual(output);
+      expect(validateProposal(reopened, prepared, "provider")?.changes).toEqual([]);
+      const preview = presentProposal(reopened, prepared, base.summary);
+      expect(preview.changes[0]).toMatchObject({ before: base.summary, after: expected });
+      expect(preview.requirements[0]).toMatchObject({ state: "gap", evidence: [] });
+      const review = consolidateReview(base, prepared, reopened, preview.changes.map(({ id }) => id));
+      expect(review?.content).toMatchObject({ summary: expected, email: base.email });
+      expect(review?.content.experience).toContain("Engenheira de Software · Estúdio Exemplo · 2020–2024");
+      if (!review) throw Error("A revisão deve consolidar as alterações");
+      const document = resumeDocument(review.content, reviewTemplateForLanguage(prepared.language), prepared.language, reopened.schemaVersion);
+      if (!document) throw Error("A revisão deve gerar o documento aprovado");
+      expect(document.sections.find(section => section.title === "Resumo")?.lines).toEqual([expected]);
+      expect(resumeHtml(document)).toContain(expected);
+      expect((await extractDocument(await renderDocx(document), "docx")).text).toContain(expected);
+      return review.content;
+    }));
+    expect(reviews[0].summary).not.toEqual(reviews[1].summary);
+    expect(reviews[0].experience).not.toEqual(reviews[1].experience);
+  });
+
+  it("destaca um projeto confirmado e preserva seus dados estruturados", async () => {
+    const confirmed = parseResumeContent({ ...base, ...Object.fromEntries(resumeModelFields.map(({ key }) => [key, ""])),
+      modelVersion: 1, projects: "## Projeto de qualidade\n> 2024\n- Automatizei testes com Playwright." });
+    if (!confirmed) throw Error("A base da fixture deve ser válida");
+    const prepared = prepareExternalInput(prepareProposalInput(confirmed, "Playwright", "pt-BR"), confirmed);
+    const requirement = { ...react, quote: "Playwright", evidenceIds: ["projects:3"] };
+    const { output } = await runProvider(prepared,
+      createOpenRouterProvider("ficticio", "openrouter/auto", transport({ schemaVersion: 4, requirements: [requirement], changes: [] })));
+    if (!output) throw Error("Proposta esperada");
+    const review = consolidateReview(confirmed, prepared, output, output.changes.map(({ id }) => id));
+    expect(review?.content).toMatchObject({ summary: "Automação de testes com Playwright.",
+      projects: "## Projeto de qualidade\n> 2024\n- Automação de testes com Playwright." });
+  });
+
+  it("prioriza requisitos diferentes no mesmo trecho confirmado", async () => {
+    const confirmed = { ...base, experience: "Desenvolvi interfaces com React e escrevi testes de componentes." };
+    for (const [quote, headline] of [
+      ["React obrigatório", "Desenvolvimento de interfaces com React"],
+      ["Experiência com testes de componentes", "Escrita de testes de componentes"],
+    ]) {
+      const prepared = prepareExternalInput(prepareProposalInput(confirmed, quote, "pt-BR"), confirmed);
+      const requirement = { ...react, quote, evidenceIds: ["experience:1"] };
+      const { output } = await runProvider(prepared,
+        createOpenRouterProvider("ficticio", "openrouter/auto", transport({ schemaVersion: 4, requirements: [requirement], changes: [] })));
+      if (!output) throw Error("Proposta esperada");
+      const review = consolidateReview(confirmed, prepared, output, output.changes.map(({ id }) => id));
+      expect(review?.content.summary.startsWith(headline)).toBe(true);
+    }
+  });
+
+  it("mantém a base se a vaga só tem uma lacuna com evidência relacionada", async () => {
+    const prepared = makeInput("Experiência com Docker");
+    const requirement = { ...react, quote: "Experiência com Docker", state: "gap", evidenceIds: [], relatedEvidenceIds: ["skills:1"] };
+    const fetcher = transport({ schemaVersion: 4, requirements: [requirement], changes: [] });
+    const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
+    expect(output).toMatchObject({ requirements: [requirement], changes: [] });
+    if (!output) throw Error("A lacuna deve poder ser revisada");
+    expect(consolidateReview(base, prepared, output, [])?.content).toEqual(base);
   });
 
   it("usa experiência transferível em texto novo mantendo a lacuna", async () => {

@@ -60,7 +60,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     const lines = (content[target.section] ?? "").split("\n");
     if (change.operation !== "promote_fact") {
       const line = Number(target.id.split(":")[1]) - 1;
-      const replacement = proposalTextReplacement(change, input, output.requirements);
+      const replacement = proposalTextReplacement(change, input, output);
       if (!replacement || !Number.isSafeInteger(line) || (base[target.section] ?? "").split("\n")[line]?.trim() !== target.text) return null;
       if (change.operation === "focus_summary") {
         const originalSummary = base.summary.split("\n").map(value => value.trim()).filter(Boolean);

@@ -49,7 +49,8 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
       usage = mergeUsage(usage, audit.usage);
       candidates.changes = candidates.changes.filter(change => !change.replacement || audit.supportedIds.has(change.id));
     }
-    const output = addTextChanges(candidates, input);
+    const output = validateProposal(addTextChanges(candidates, input), input);
+    if (!output) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", usage) };
     return { output, failure: null, metrics: metrics("success", usage) };
   } catch (error) {
     return { output: null, failure: "generation_failed" as const,

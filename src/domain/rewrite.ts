@@ -13,6 +13,18 @@ const contractions: Readonly<Record<string, string>> = { o: "do", a: "da", os: "
 const bullet = /^[-*•]\s+/u;
 const negative = /\b(?:não|nunca|sem|not|never|without)\b/iu;
 
+export function normalizeEvidence(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9+#.]+/g, " ").trim();
+}
+
+export function requirementPhrase(quote: string): string {
+  return normalizeEvidence(quote)
+    .replace(/^(?:requisito|desejavel|obrigatorio|required|preferred)\s+/, "")
+    .replace(/^(?:experiencia (?:em|com)|(?:conhecimento|familiaridade) (?:em|com)|experience (?:with|in)|knowledge of)\s+/, "")
+    .replace(/[. ]+$/g, "")
+    .replace(/\s+(?:desejavel|obrigatorio|required|preferred)$/, "");
+}
+
 function nominalize(clause: string, language: "pt-BR" | "en"): string | null {
   const match = /^(\p{L}+)\s+(.+)$/u.exec(clause.trim());
   if (!match) return null;
@@ -26,7 +38,7 @@ function nominalize(clause: string, language: "pt-BR" | "en"): string | null {
   return article ? `${noun} ${contractions[article[1]]} ${article[2]}` : `${noun} de ${complement}`;
 }
 
-export function rewriteEvidence(text: string, quote: string, language: "pt-BR" | "en"): string | null {
+export function rewriteEvidence(text: string, quote: string, language: "pt-BR" | "en", structured = false): string | null {
   if (negative.test(text) || text.length > 400 || /[.!?]\s+\p{Lu}/u.test(text)) return null;
   const marker = text.match(bullet)?.[0] ?? "";
   const sentence = text.slice(marker.length);
@@ -40,8 +52,9 @@ export function rewriteEvidence(text: string, quote: string, language: "pt-BR" |
     const firstAction = nominalize(first, language);
     const secondAction = nominalize(second, language);
     if (firstAction && secondAction) {
-      const term = quote.toLowerCase().replace(/[.!?]+$/u, "");
-      const parts = second.toLowerCase().includes(term) && !first.toLowerCase().includes(term)
+      const term = structured ? requirementPhrase(quote) : quote.toLowerCase().replace(/[.!?]+$/u, "");
+      const includesTerm = (clause: string) => structured ? ` ${normalizeEvidence(clause)} `.includes(` ${term} `) : clause.toLowerCase().includes(term);
+      const parts = includesTerm(second) && !includesTerm(first)
         ? [secondAction, firstAction] : [firstAction, secondAction];
       return `${marker}${parts[0]}${conjunction}${parts[1][0].toLowerCase()}${parts[1].slice(1)}${end}`;
     }
@@ -50,7 +63,7 @@ export function rewriteEvidence(text: string, quote: string, language: "pt-BR" |
   return phrase ? `${marker}${phrase}${end}` : null;
 }
 
-export function focusedSummary(text: string, quote: string, language: "pt-BR" | "en"): string | null {
+export function focusedSummary(text: string, quote: string, language: "pt-BR" | "en", structured = false): string | null {
   if (text.length > 400 || text.replace(bullet, "").trim().split(/\s+/u).length < 4 || negative.test(text)) return null;
-  return (rewriteEvidence(text, quote, language) ?? text).replace(bullet, "");
+  return (rewriteEvidence(text, quote, language, structured) ?? text).replace(bullet, "");
 }
