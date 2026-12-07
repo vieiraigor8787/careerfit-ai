@@ -52,7 +52,7 @@ export function JobEditor({ job, active, initial, initialSource, importedSource,
       <input type="hidden" name="importedSource" value={imported} />
       <fieldset disabled={submitting || busy}>
         <label className="resume-field">
-          {active ? "Descrição da vaga" : "Cole o texto do anúncio"}
+          {active ? "Descrição e requisitos da vaga" : "Cole o anúncio ou os requisitos da vaga"}
           <textarea ref={description} name="description" rows={8} required maxLength={jobLimits.description}
             value={content.description} onChange={event => edit("description", event.target.value)} />
         </label>

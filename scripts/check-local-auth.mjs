@@ -137,6 +137,7 @@ try {
     p_user_id: first.user.id, p_job_id: job.p_job_id, p_snapshot_id: nextSnapshot, p_revision_id: confirmedId,
     p_key: randomUUID(), p_language: "pt-BR", p_provider: "synthetic", p_model: "literal-v1",
     p_prompt_version: "proposal-v1", p_schema_version: 1,
+    p_observations: { guidance: "Destacar a investigação de incidentes.", facts: "Usei o CloudWatch para investigar erros." },
   };
   const reserve = (payload = proposal) => admin.rpc("reserve_adaptation_proposal", payload);
   assert.ok((await first.client.rpc("reserve_adaptation_proposal", proposal)).error);
@@ -171,6 +172,10 @@ try {
   assert.equal(requireSuccess(await admin.rpc("complete_adaptation_proposal", complete)), proposalId);
   assert.deepEqual(requireSuccess(await reserve()), { status: "ready", proposalId });
   assert.equal(requireSuccess(await reserve({ ...proposal, p_language: "en" })).status, "conflict");
+  assert.equal(requireSuccess(await reserve({ ...proposal, p_observations: { facts: "Outra experiência." } })).status, "conflict");
+  assert.deepEqual(requireSuccess(await first.client.from("adaptation_proposals").select("observations").eq("id", proposalId).single()).observations, proposal.p_observations);
+  assert.deepEqual(requireSuccess(await second.client.from("adaptation_proposals").select("observations").eq("id", proposalId)), []);
+  assert.ok((await anonymous.from("adaptation_proposals").select("observations").eq("id", proposalId)).error);
   assert.deepEqual(requireSuccess(await second.client.from("adaptation_proposals").select("id").eq("id", proposalId)), []);
   assert.equal(requireSuccess(await first.client.from("adaptation_proposals").select("job_snapshot_id,base_revision_id").single()).base_revision_id, confirmedId);
 

@@ -1,4 +1,5 @@
 import { importedFactText, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalOutput } from "./proposal";
+import { isObservationFact } from "./proposal-observations";
 import { isRevisionId, parseResumeContent, storedResumeFields, type ResumeContent } from "./resume";
 import { englishResumeDetails, resumeHasPortuguese } from "./resume-language";
 
@@ -42,7 +43,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
   if (changes.length !== accepted.length) return null;
   const content = { ...base };
   const targets = new Set<string>();
-  let imported: { section: typeof input.facts[number]["section"]; text: string } | undefined;
+  const additions: { section: typeof input.facts[number]["section"]; text: string }[] = [];
   const linePrefix = /^\s*(?:[-*•▪◦‣]\s*|\d+[.)]\s+)?/u;
 
   for (const { factId, text } of output.translations ?? []) {
@@ -64,8 +65,12 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     const target = input.facts.find(fact => fact.id === change.factId);
     if (!target) return null;
     if (change.operation === "include_imported_fact") {
-      if (!target.fromImport || imported) return null;
-      imported = { section: target.section, text: importedFactText(change, target, input, output.requirements) };
+      const observation = isObservationFact(target.id);
+      const key = observation ? target.id : "imported";
+      if (!target.fromImport || targets.has(key) || (observation && !change.replacement)) return null;
+      targets.add(key);
+      const text = importedFactText(change, target, input, output.requirements);
+      additions.push({ section: target.section, text: observation ? `- ${text}` : text });
       continue;
     }
     if (target.fromImport) return null;
@@ -105,7 +110,7 @@ export function consolidateReview(base: ResumeContent, input: ProposalInput, out
     content[target.section] = lines.join("\n");
   }
 
-  if (imported) content[imported.section] = [content[imported.section], imported.text].filter(Boolean).join("\n");
+  for (const { section, text } of additions) content[section] = [content[section], text].filter(Boolean).join("\n");
   if (output.translations && content.modelVersion) {
     for (const section of ["experience", "projects", "education"] as const) {
       const text = content[section];

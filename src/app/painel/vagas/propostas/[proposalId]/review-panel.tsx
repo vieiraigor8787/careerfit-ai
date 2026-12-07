@@ -116,7 +116,7 @@ export function ReviewPanel({ proposalId, choices, requirements, base, input, ou
                 setAcceptedIds(current => checked ? [...current, choice.id] : current.filter(id => id !== choice.id));
                 setFeedback("");
               }} />
-            {"exampleAddition" in choice ? "Incluir este projeto" :
+            {"observationAddition" in choice ? "Incluir esta experiência" : "exampleAddition" in choice ? "Incluir este projeto" :
               ("importedAddition" in choice ? "Incluir trecho em " : "Manter alteração em ") + choice.section}
           </label>
           <ChangeDetails change={choice} />

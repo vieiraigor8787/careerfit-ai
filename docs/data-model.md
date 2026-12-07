@@ -11,7 +11,7 @@ IDs UUID e datas UTC. `user_id` é obrigatório em registros privados. Usar refe
 | `jobs` | `id`, `user_id`, `title`, `company`, `active_snapshot_id`, `updated_at`, `last_version_number`, `current_version_id`. O ponteiro atual avança apenas com os dois artefatos publicados. |
 | `job_snapshots` | `job_id`, `user_id`, `snapshot_number`, `title`, `company`, `source_kind` (`url` ou `manual`), `source_url` canônica opcional, `description_text`, `content_hash`, `created_at`. Imutável após confirmação. |
 | `job_import_attempts` | Uma janela de 60 segundos por conta, com até seis leituras de URL. Guarda apenas início da janela e contador. |
-| `adaptation_proposals` | `job_id`, `job_snapshot_id`, `base_id`, `base_revision_id`, `input_hash`, `language`, `provider`, `model`, `prompt_version`, `schema_version`, `output_json`, `created_at`. A linha existe quando a proposta está pronta e guarda a saída validada. |
+| `adaptation_proposals` | `job_id`, `job_snapshot_id`, `base_id`, `base_revision_id`, `input_hash`, `language`, `provider`, `model`, `prompt_version`, `schema_version`, `output_json`, `observations`, `created_at`. A linha existe quando a proposta está pronta e guarda a saída validada e o contexto imutável usado na geração. |
 | `proposal_reviews` | `proposal_id`, `revision_number`, IDs aceitos, snapshot consolidado, `review_hash`, `template_version`, `created_at`. Revisões são append-only. Locks na proposta coordenam revisão e aprovação. |
 | `resume_versions` | `job_id`, `version_number`, `proposal_id` único, `review_id` único, `approved_hash`, `approved_by`, `approved_at`, `render_status`, `attempt_id`, `lease_expires_at`, `ready_at`, `failure_code`. |
 | `proposal_approval_requests` | Chave de idempotência por conta e versão vinculada. O servidor compara proposta, revisão e hash da versão para resolver um reenvio. |
@@ -24,6 +24,8 @@ Na D04, o conteúdo confirmado guarda nome, e-mail opcional, seções de texto e
 
 O editor do modelo grava as novas revisões da base com schema 2. O conteúdo mantém os campos de texto já usados na adaptação e inclui título profissional, contatos, projetos, idiomas e certificações. O documento aprovado leva o marcador do modelo no próprio conteúdo, assim a prévia e os renderizadores usam a mesma ordem e hierarquia. Revisões anteriores usam o schema em que foram gravadas.
 
+
+A migração de observações registra em `operation_requests` as orientações e os fatos confirmados para uma vaga e uma revisão da base. O hash de idempotência inclui estas entradas. Ao concluir, a transação copia o contexto para a proposta, que só a conta proprietária pode ler. A revisão usa a mesma fonte ao reabrir a proposta e reaplicar as escolhas. O contexto inclui texto digitado pela conta e fica fora das métricas.
 
 ## Aprovação e publicação
 

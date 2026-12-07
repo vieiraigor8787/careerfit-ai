@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isRevisionId } from "../../../domain/resume";
 import type { ProposalLanguage } from "../../../domain/proposal";
+import { observationLimits, parseObservations, type ProposalObservations } from "../../../domain/proposal-observations";
 
 const messages: Record<string, string> = {
   unconfigured: "Confira a configuração do provedor e a chave do servidor Supabase.",
@@ -18,10 +19,13 @@ const messages: Record<string, string> = {
   invalid_output: "A resposta do provedor não passou na validação. Tente gerar novamente.",
   translation_unavailable: "A tradução está indisponível neste ambiente. Para gerar em inglês aqui, confirme uma base já escrita em inglês.",
   generation_failed: "O provedor não conseguiu gerar a adaptação. Tente novamente em instantes.",
+  observations_private: "Retire nomes de contato, e-mails, telefones e links das observações. Mantenha os detalhes profissionais.",
+  observations_unavailable: "As observações para a IA ficam disponíveis com o OpenRouter.",
 };
 
-export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, initialLanguage }: {
+export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, initialLanguage, initialObservations }: {
   jobId: string; snapshotId: string; baseRevisionId: string; external: boolean; initialLanguage: ProposalLanguage;
+  initialObservations: ProposalObservations;
 }) {
   const router = useRouter();
   const key = useRef<string | null>(null);
@@ -30,8 +34,21 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, ini
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [language, setLanguage] = useState<ProposalLanguage>(initialLanguage);
+  const [guidance, setGuidance] = useState(initialObservations.guidance ?? "");
+  const [facts, setFacts] = useState(initialObservations.facts ?? "");
+  const [confirmed, setConfirmed] = useState(false);
+
+  function resetRequest() {
+    key.current = null;
+    setError("");
+  }
 
   async function generate() {
+    const observations = parseObservations(external ? { guidance, facts } : undefined);
+    if (!observations) {
+      setError("Descreva até cinco experiências, uma por linha, com até 420 caracteres por experiência.");
+      return;
+    }
     setBusy(true);
     setPending(false);
     setError("");
@@ -39,7 +56,8 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, ini
     try {
       const response = await fetch(`/api/jobs/${jobId}/proposals`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshotId, baseRevisionId, idempotencyKey: key.current, language, externalConsent: consent }),
+        body: JSON.stringify({ snapshotId, baseRevisionId, idempotencyKey: key.current, language, externalConsent: consent,
+          observations, observationsConfirmed: confirmed }),
       });
       const result = await response.json();
       if (response.status === 202) {
@@ -59,25 +77,43 @@ export function ProposalPanel({ jobId, snapshotId, baseRevisionId, external, ini
   }
 
   return (
-    <section className="resume-section flow-card" aria-labelledby="proposal-heading">
+    <section id="adaptacao" className="resume-section flow-card" aria-labelledby="proposal-heading">
       <h2 id="proposal-heading">Seu currículo para esta vaga</h2>
       <p>Vamos destacar as experiências que respondem ao anúncio. Você confere o currículo antes de gerar os arquivos.</p>
       <label className="resume-field">
         Idioma do currículo
         <select value={language} disabled={busy || pending} onChange={event => {
-          key.current = null;
-          setError("");
+          resetRequest();
           setLanguage(event.target.value === "en" ? "en" : "pt-BR");
         }}>
           <option value="pt-BR">Português (Brasil)</option>
           <option value="en">Inglês</option>
         </select>
       </label>
+      {external && <fieldset className="resume-observations" disabled={busy || pending}>
+        <legend>Observações para a IA (opcional)</legend>
+        <label className="resume-field">
+          O que você quer destacar ou alterar?
+          <textarea rows={2} maxLength={observationLimits.guidance} value={guidance} placeholder="Dê mais destaque à investigação de incidentes."
+            onChange={event => { resetRequest(); setGuidance(event.target.value); }} />
+        </label>
+        <label className="resume-field">
+          Que experiências você quer acrescentar para esta vaga?
+          <textarea rows={4} maxLength={observationLimits.facts} value={facts} aria-describedby="observation-hint"
+            placeholder="Usei o AWS CloudWatch algumas vezes para consultar logs de aplicações durante investigações de falhas."
+            onChange={event => { resetRequest(); setFacts(event.target.value); setConfirmed(false); }} />
+        </label>
+        <p id="observation-hint">Uma experiência por linha, até cinco. Diga o que fez, com qual ferramenta e em que contexto.</p>
+        {facts.trim() && <label className="resume-confirm">
+          <input type="checkbox" checked={confirmed} onChange={event => { resetRequest(); setConfirmed(event.target.checked); }} />
+          Confirmo que estas experiências são minhas e que os detalhes estão corretos.
+        </label>}
+      </fieldset>}
       {external && <label className="resume-confirm">
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy || pending} />
-        Autorizo o envio ao OpenRouter dos trechos profissionais do currículo e da descrição da vaga.
+        Autorizo o envio ao OpenRouter dos trechos profissionais, da descrição da vaga e das observações acima.
       </label>}
-      <button className="button" type="button" onClick={generate} disabled={busy || (external && !consent)}>
+      <button className="button" type="button" onClick={generate} disabled={busy || (external && (!consent || (!!facts.trim() && !confirmed)))}>
         {busy ? "Preparando seu currículo…" : pending ? "Consultar rascunho" : language === "en" ? "Adaptar em inglês" : "Adaptar em português"}
       </button>
       {error && <p role="alert">{error}</p>}

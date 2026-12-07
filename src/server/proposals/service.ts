@@ -5,6 +5,7 @@ import {
   type ProposalInput, type ProposalRequest,
 } from "../../domain/proposal";
 import { isRevisionId, organizeImportedCopy, parseResumeContent, parseResumeExamples } from "../../domain/resume";
+import { isObservationFact } from "../../domain/proposal-observations";
 import { resumeHasPortuguese } from "../../domain/resume-language";
 import { consolidateReview } from "../../domain/review";
 import { externalInputFits, openRouterPromptVersion, openRouterTimeoutSeconds, prepareExternalInput } from "./openrouter";
@@ -42,12 +43,18 @@ export async function runProvider(input: ProposalInput, provider: AdaptationProv
       ? supplementLiteralRequirements(groundExternalProposal(valid, input), input) : valid;
     const candidates = validateProposal(grounded, input);
     if (!candidates) return { output: null, failure: "invalid_output" as const, metrics: metrics("invalid_output", usage) };
-    const drafts = candidates.changes.flatMap(change => change.replacement ? [{
-      id: change.id, text: change.replacement,
-      sources: [change.factId, ...(change.supportingFactIds ?? [])].flatMap(id => input.facts.find(fact => fact.id === id)?.text ?? []),
-      ...(candidates.translations ? { language: "en" as const,
-        requirements: candidates.requirements.filter(item => change.requirementIds.includes(item.id)).map(item => item.quote) } : {}),
-    }] : []);
+    const drafts = candidates.changes.flatMap(change => {
+      if (!change.replacement) return [];
+      const observation = isObservationFact(change.factId);
+      return [{ id: change.id, text: change.replacement,
+        sources: [change.factId, ...(change.supportingFactIds ?? [])].flatMap(id => input.facts.find(fact => fact.id === id)?.text ?? []),
+        ...(candidates.translations ? { language: "en" as const } : {}),
+        ...(observation ? { observation: true as const } : {}),
+        ...(observation || candidates.translations ? {
+          requirements: candidates.requirements.filter(item => change.requirementIds.includes(item.id)).map(item => item.quote),
+        } : {}),
+      }];
+    });
     const translations = (candidates.translations ?? []).map(({ factId, text }) => ({ id: `t:${factId}`, text,
       sources: (input.translationSources ?? []).filter(source => source.factId === factId).map(source => source.text),
       language: "en" as const, translation: true as const }));
@@ -82,10 +89,16 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
   if (!savedBase) return { status: "unavailable" };
   const { content: base, importedEvidence } = organizeImportedCopy(savedBase);
   if (snapshot.data.description_text.length > proposalLimits.description) return { status: "too_long" };
-  const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language, importedEvidence, parseResumeExamples(revision.data.content_json.examples));
+  const observations = request.observations ?? {};
   const external = provider.provider === "openrouter";
+  if (!external && Object.keys(observations).length) return { status: "observations_unavailable" };
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, request.language, importedEvidence,
+    parseResumeExamples(revision.data.content_json.examples), observations);
   if (!external && request.language === "en" && resumeHasPortuguese(base)) return { status: "translation_unavailable" };
   const input = external ? prepareExternalInput(prepared, base, true, request.language === "en") : prepared;
+  if (input.guidance !== observations.guidance || input.facts.filter(fact => isObservationFact(fact.id)).length !== (observations.facts?.split("\n").length ?? 0)) {
+    return { status: "observations_private" };
+  }
   if (!input.facts.length) return { status: "no_facts" };
   if (!input.description) return { status: "no_description" };
   if (external && !externalInputFits(input)) return { status: "input_budget" };
@@ -94,6 +107,7 @@ export async function requestProposal({ db, writer, provider, userId, jobId, req
     p_user_id: userId, p_job_id: jobId, p_snapshot_id: request.snapshotId, p_revision_id: request.baseRevisionId,
     p_key: request.idempotencyKey, p_language: request.language, p_provider: provider.provider, p_model: provider.model,
     p_prompt_version: external ? openRouterPromptVersion : proposalPromptVersion, p_schema_version: schemaFor(provider, input),
+    ...(request.observations ? { p_observations: observations } : {}),
   });
   if (reservation.error || !reservation.data) return { status: "unconfigured" };
   if (reservation.data.status === "ready" && isRevisionId(reservation.data.proposalId)) {

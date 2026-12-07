@@ -47,8 +47,11 @@ export default async function ProposalReviewPage({ params }: { params: Promise<{
           initial={initial} initialVersion={version} stale={stale} synthetic={proposal.provider === "synthetic"} />
       )}
       {!version && <p className="flow-secondary">
-        <Link href={"/painel/base?voltar=" + proposal.job_id}>Adicionar uma experiência à base</Link>
+        <Link href={"/painel/vagas?vaga=" + proposal.job_id + "#adaptacao"}>Ajustar observações e gerar outra proposta</Link>
       </p>}
+      {!version && material.observations.facts && !choices.some(choice => "observationAddition" in choice) &&
+        <p role="status">Nenhuma das experiências das observações gerou uma sugestão validada para esta vaga.</p>}
+      {!version && <p className="flow-secondary"><Link href={"/painel/base?voltar=" + proposal.job_id}>Adicionar uma experiência à base</Link></p>}
     </main>
   );
 }

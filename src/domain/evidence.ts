@@ -1,5 +1,6 @@
 import { englishProposalSchemaVersion, isExternalProposal, proposalLimits, proposalTextReplacement, type ProposalInput, type ProposalLanguage, type ProposalOutput } from "./proposal";
 import { hasPortugueseText } from "./resume-language";
+import { isObservationFact } from "./proposal-observations";
 import { normalizeEvidence, requirementPhrase } from "./rewrite";
 
 export function searchableEvidence(text: string, language: ProposalLanguage): string {
@@ -85,7 +86,8 @@ export function addTextChanges(output: ProposalOutput, input: ProposalInput): Pr
   }
   if (output.schemaVersion !== englishProposalSchemaVersion && changes.length < proposalLimits.changes &&
     !changes.some(change => change.operation === "include_imported_fact")) {
-    const onlyImported = requirements.find(item => item.evidenceIds.length && item.evidenceIds.every(id => facts.get(id)?.fromImport));
+    const onlyImported = requirements.find(item => item.evidenceIds.length && item.evidenceIds.every(id =>
+      facts.get(id)?.fromImport && !isObservationFact(id)));
     const relatedExample = !onlyImported && requirements.find(item => item.relatedEvidenceIds?.some(id =>
       id.startsWith("example:") && facts.has(id)));
     const id = Array.from({ length: proposalLimits.changes }, (_, index) => `c${index + 1}`).find(candidate => !changes.some(change => change.id === candidate));

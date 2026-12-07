@@ -11,7 +11,7 @@ export interface AdaptationProvider {
   generate(input: ProposalInput, options: { signal: AbortSignal; schemaVersion: number }): Promise<ProviderResult>;
 }
 
-type AuditDraft = { id: string; text: string; sources: string[]; language?: "en"; translation?: true; requirements?: string[] };
+type AuditDraft = { id: string; text: string; sources: string[]; language?: "en"; translation?: true; requirements?: string[]; observation?: true };
 
 export type ProviderUsage = { resolvedModel: string | null; inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
 export type ProviderResult = { content: unknown; usage?: ProviderUsage };
@@ -21,7 +21,7 @@ export class ProviderError extends Error {
   constructor(readonly kind: ProviderFailure, readonly usage?: ProviderUsage) { super(kind); }
 }
 
-const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git(?:Hub)?|APIs?|Go|AWS|CI\/CD|Datadog|Grafana|Opsgenie|Jira|observability|observabilidade|backend|system integrations|integrações de sistemas|Scrum|Kanban|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
+const technicalTerms = /\b(?:React(?: Native)?|TypeScript|JavaScript|Next\.js|Node\.js|HTML|CSS|SQL|Docker|Kubernetes|Cypress|Playwright|Jest|Storybook|Git(?:Hub)?|APIs?|Go|AWS|CloudWatch|S3|EC2|Lambda|CI\/CD|Datadog|Grafana|Opsgenie|Jira|observability|observabilidade|backend|system integrations|integrações de sistemas|Scrum|Kanban|design systems?|acessibilidade|testes(?: (?:unitários|automatizados|de integração|de componentes))?|component tests?|unit tests?|accessibility)\b/giu;
 
 function termsIn(text: string): string[] {
   return [...text.matchAll(technicalTerms)].map(([term]) => term).filter(term => term.toLowerCase() !== "go" || term === "Go");

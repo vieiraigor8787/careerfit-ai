@@ -13,7 +13,7 @@ Igor e a esposa precisam adaptar currículos para vagas específicas com menos t
 1. Entrar com uma conta provisionada e importar o currículo base em PDF textual ou DOCX. A colagem de texto é o caminho de recuperação para arquivos ilegíveis.
 2. Conferir os dados extraídos, corrigir os campos e confirmar uma revisão da base. Adicionar um fato novo somente nesse fluxo, com confirmação explícita.
 3. Criar uma vaga por URL pública suportada ou colar sua descrição. Conferir e salvar o texto. Se a extração falhar, a tela mantém o link e oferece o campo de colagem.
-4. Pedir uma adaptação. A interface lista requisitos, evidências e lacunas e mostra o que muda, com opções de aceitar ou recusar cada sugestão.
+4. Pedir uma adaptação. A pessoa pode indicar o que destacar e confirmar fatos adicionais para aquela vaga. A interface lista requisitos, evidências e lacunas e mostra o que muda, com opções de aceitar ou recusar cada sugestão.
 5. Conferir o preview consolidado e aprovar o conteúdo exato. Baixar PDF e DOCX quando ambos estiverem prontos.
 6. Voltar à vaga, abrir a versão atual ou qualquer versão anterior e baixar os arquivos originais. Gerar uma nova versão parte da revisão ativa da base.
 

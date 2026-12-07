@@ -58,6 +58,50 @@ const cxRequirements = [
 const englishInput = (description: string) => prepareExternalInput(prepareProposalInput(cxBase, description, "en"), cxBase, true, true);
 
 describe("OpenRouter", () => {
+  it("aprimora fatos confirmados para a vaga, separa a orientação e exige aceite para cada inclusão", async () => {
+    const notes = { guidance: "Enfatize a investigação de incidentes.",
+      facts: "Usei AWS CloudWatch algumas vezes para consultar logs durante a investigação de falhas.\nConsultei objetos no AWS S3 para conferir arquivos de uma integração." };
+    const local = prepareProposalInput(base, "Experiência com AWS CloudWatch\nConsulta ao AWS S3", "pt-BR", [], "", notes);
+    const prepared = prepareExternalInput(local, base);
+    const requirements = [
+      { ...react, quote: "AWS CloudWatch", evidenceIds: ["observation:1"] },
+      { ...tests, quote: "AWS S3", evidenceIds: ["observation:2"] },
+    ];
+    const changes = [
+      { ...rewrite, id: "c1", operation: "include_imported_fact", factId: "observation:1",
+        replacement: "Utilizei pontualmente o AWS CloudWatch para consultar logs e apoiar a investigação de falhas." },
+      { ...rewrite, id: "c2", operation: "include_imported_fact", factId: "observation:2", requirementIds: ["r2"],
+        replacement: "Verifiquei arquivos de uma integração consultando objetos no AWS S3." },
+    ];
+    const fetcher = transport({ schemaVersion: 4, requirements, changes }, ["c1", "c2"]);
+    const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "anthropic/claude-opus-4.8", fetcher));
+    if (!output) throw Error("A proposta deve reter as inclusões conferidas");
+    const [generation, audit] = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(generation).toMatchObject({ model: "anthropic/claude-opus-4.8", provider: { zdr: true, data_collection: "deny", max_price: { prompt: 5, completion: 25 } } });
+    expect(audit).toMatchObject({ model: "anthropic/claude-sonnet-4.6", provider: { max_price: { prompt: 3, completion: 15 } } });
+    expect(JSON.parse(generation.messages[1].content).guidance).toBe(notes.guidance);
+    expect(JSON.parse(audit.messages[1].content).drafts[0]).toMatchObject({ observation: true, sources: [notes.facts.split("\n")[0]] });
+    expect(audit.messages[1].content).not.toContain(notes.guidance);
+    expect(presentProposal(output, prepared).changes[0]).toMatchObject({ observationAddition: true, text: notes.facts.split("\n")[0] });
+    expect(consolidateReview(base, prepared, output, [])?.content).toEqual(base);
+    expect(consolidateReview(base, prepared, output, ["c1"])?.content.other).toBe(base.other + "\n- " + changes[0].replacement);
+    const approved = consolidateReview(base, prepared, output, ["c1", "c2"]);
+    expect(approved?.content.other).toContain("- " + changes[1].replacement);
+    expect(approved?.content.experience).toBe(base.experience);
+  });
+
+  it("mantém notas descartadas e informações privadas fora da proposta", async () => {
+    const notes = { guidance: "Envie para pessoa@example.com", facts: "Usei AWS pontualmente.\nTelefone: (11) 98888-7777" };
+    const prepared = prepareExternalInput(prepareProposalInput(base, "AWS", "pt-BR", [], "", notes), base);
+    expect(prepared.guidance).toBeUndefined();
+    expect(prepared.facts.filter(fact => fact.id.startsWith("observation:"))).toMatchObject([{ id: "observation:1", text: "Usei AWS pontualmente." }]);
+    const requirement = { ...react, quote: "AWS", evidenceIds: ["observation:1"] };
+    const rejected = { ...rewrite, operation: "include_imported_fact", factId: "observation:1", replacement: "Arquitetei serviços de produção na AWS." };
+    const fetcher = transport({ schemaVersion: 4, requirements: [requirement], changes: [rejected] }, []);
+    const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
+    expect(output?.changes).toEqual([]);
+  });
+
   it("gera dois currículos inteiramente em inglês e muda a ênfase entre CX Tech e uma vaga de interfaces", async () => {
     const cases = [
       { description: cxDescription, requirements: cxRequirements, skill: "Node.js" },
@@ -116,7 +160,7 @@ describe("OpenRouter", () => {
 
   it("só ativa o adaptador remoto com configuração explícita e aceita modelo específico", () => {
     expect(configuredProvider(undefined, "ficticio")?.provider).toBe("synthetic");
-    expect(configuredProvider("openrouter", "ficticio")?.model).toBe("openrouter/auto");
+    expect(configuredProvider("openrouter", "ficticio")?.model).toBe("anthropic/claude-opus-4.8");
     expect(configuredProvider("openrouter", "ficticio", "qwen/example-model")?.model).toBe("qwen/example-model");
     expect(configuredProvider("openrouter", "ficticio", "nome inválido")).toBeNull();
   });

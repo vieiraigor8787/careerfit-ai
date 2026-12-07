@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isResumeTemplate } from "../../domain/export";
 import { englishProposalSchemaVersion, prepareProposalInput, proposalPromptVersion, validateProposal } from "../../domain/proposal";
+import { parseObservations } from "../../domain/proposal-observations";
 import { isRevisionId, organizeImportedCopy, parseResumeContent, parseResumeExamples } from "../../domain/resume";
 import { isReviewHash, parseAcceptedIds, readReviewContent, type ApprovedVersion, type SavedReview } from "../../domain/review";
 import { isSameOriginRequest, readLimitedBody } from "../request";
@@ -9,8 +10,8 @@ import { openRouterPromptVersion, prepareExternalInput } from "./openrouter";
 
 export const savedReviewFields = "id, revision_number, review_hash, accepted_ids, content_json, template_version";
 export const approvedVersionFields = "id, version_number, render_status";
-const filteredExternalVersions = new Set(["openrouter-v7", "openrouter-v8", "openrouter-v9", "openrouter-v10", openRouterPromptVersion]);
-const exampleVersions = new Set([proposalPromptVersion, "openrouter-v8", "openrouter-v9", "openrouter-v10", openRouterPromptVersion]);
+const filteredExternalVersions = new Set(["openrouter-v7", "openrouter-v8", "openrouter-v9", "openrouter-v10", "openrouter-v11", openRouterPromptVersion]);
+const exampleVersions = new Set([proposalPromptVersion, "openrouter-v8", "openrouter-v9", "openrouter-v10", "openrouter-v11", openRouterPromptVersion]);
 const organizedBaseVersions = new Set(["proposal-v3", proposalPromptVersion, "openrouter-v6", ...filteredExternalVersions]);
 
 export function parseSavedReview(data: Record<string, unknown> | null): SavedReview | null {
@@ -33,7 +34,7 @@ export function parseApprovedVersion(data: Record<string, unknown> | null): Appr
 
 export async function getReviewMaterial(db: SupabaseClient, proposalId: string) {
   const { data: proposal, error } = await db.from("adaptation_proposals").select(
-    "job_id, job_snapshot_id, base_id, base_revision_id, language, provider, prompt_version, schema_version, output_json",
+    "job_id, job_snapshot_id, base_id, base_revision_id, language, provider, prompt_version, schema_version, output_json, observations",
   ).eq("id", proposalId).maybeSingle();
   if (error) return { status: "failed" as const };
   if (!proposal) return { status: "unavailable" as const };
@@ -50,12 +51,14 @@ export async function getReviewMaterial(db: SupabaseClient, proposalId: string) 
 
   const examples = exampleVersions.has(proposal.prompt_version)
     ? parseResumeExamples(revision.data?.content_json?.examples) : "";
-  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence, examples);
+  const observations = parseObservations(proposal.observations);
+  if (!observations) return { status: "unavailable" as const };
+  const prepared = prepareProposalInput(base, snapshot.data.description_text, proposal.language, importedEvidence, examples, observations);
   const input = proposal.provider === "openrouter" ? prepareExternalInput(prepared, base, filteredExternalVersions.has(proposal.prompt_version),
     proposal.schema_version === englishProposalSchemaVersion) : prepared;
   const output = validateProposal(proposal.output_json, input);
   if (!output) return { status: "unavailable" as const };
-  return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, organizedImport: base !== savedBase };
+  return { status: "ready" as const, proposal, jobTitle: snapshot.data.title as string, base, input, output, observations, organizedImport: base !== savedBase };
 }
 
 const codes: Record<string, number> = { saved: 200, approved: 200, invalid: 400, unauthorized: 401, forbidden: 403,

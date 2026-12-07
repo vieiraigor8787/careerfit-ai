@@ -22,6 +22,16 @@ describe("proposta de adaptação", () => {
     expect(parseProposalRequest({ ...request, snapshotId: "texto colado" })).toBeNull();
   });
 
+  it("só aceita fatos das observações com confirmação explícita", () => {
+    const request = { snapshotId: randomUUID(), baseRevisionId: randomUUID(), idempotencyKey: randomUUID(), language: "pt-BR" };
+    const observations = { guidance: "  Destaque investigações.  ", facts: "\nUsei AWS para consultar logs.\r\n\n" };
+    expect(parseProposalRequest({ ...request, observations })).toBeNull();
+    expect(parseProposalRequest({ ...request, observations, observationsConfirmed: true })?.observations)
+      .toEqual({ guidance: "Destaque investigações.", facts: "Usei AWS para consultar logs." });
+    expect(parseProposalRequest({ ...request, observations: { guidance: "Priorize integrações." } })).not.toBeNull();
+    expect(parseProposalRequest({ ...request, observations: { facts: "x".repeat(421) }, observationsConfirmed: true })).toBeNull();
+  });
+
   it("prepara trechos estáveis e exclui os contatos reconhecidos", () => {
     expect(input.facts).toEqual([
       { id: "experience:1", section: "experience", text: "Documentei testes." },

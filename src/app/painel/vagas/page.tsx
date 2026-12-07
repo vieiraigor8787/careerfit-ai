@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { resumeHistoryCursor } from "../../../domain/export";
 import { canonicalJobUrl } from "../../../domain/job";
+import { parseObservations } from "../../../domain/proposal-observations";
 import { isRevisionId } from "../../../domain/resume";
 import { loadResumeHistory } from "../../../server/exports/history";
 import { getSessionClient } from "../../../server/supabase";
@@ -33,7 +34,7 @@ export default async function JobsPage({ searchParams }: {
   const source = canonicalJobUrl(saved?.source_url) ?? "";
   const past = job && selected !== job.active_snapshot_id;
   const base = saved && !past ? await supabase.from("resume_bases").select("active_revision_id").maybeSingle() : null;
-  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id, language")
+  const latestProposal = job && selected && base?.data?.active_revision_id ? await supabase.from("adaptation_proposals").select("id, language, observations")
     .eq("job_id", job.id).eq("job_snapshot_id", selected).eq("base_revision_id", base.data.active_revision_id)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
   const versions = await history;
@@ -48,7 +49,8 @@ export default async function JobsPage({ searchParams }: {
   const initialLanguage = latestProposal?.data?.language === "en" ? "en" : "pt-BR";
   const adapt = job && selected && base?.data?.active_revision_id && (
     <ProposalPanel key={`${selected}:${base.data.active_revision_id}`} jobId={job.id} snapshotId={selected}
-      baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} initialLanguage={initialLanguage} />
+      baseRevisionId={base.data.active_revision_id} external={process.env.AI_PROVIDER?.trim() === "openrouter"} initialLanguage={initialLanguage}
+      initialObservations={parseObservations(latestProposal?.data?.observations) ?? {}} />
   );
 
   return (
