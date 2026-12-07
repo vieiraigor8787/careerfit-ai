@@ -136,6 +136,8 @@ export function createOpenRouterProvider(key: string, model: string, transport: 
     const selected = contract === "audit" && model === defaultOpenRouterModel ? auditOpenRouterModel : model;
     const maxPrice = free ? { prompt: 0, completion: 0 } : selected === defaultOpenRouterModel ? { prompt: 5, completion: 25 }
       : selected === auditOpenRouterModel ? { prompt: 3, completion: 15 } : { prompt: 0.5, completion: 2 };
+    const maxTokens = selected === defaultOpenRouterModel || selected === auditOpenRouterModel
+      ? contract === "audit" ? 3000 : contract === "english" ? 10000 : 6000 : undefined;
     const system = contract === "audit" ? auditInstructions : contract === "english" ? instructions + " " + englishInstructions : instructions;
     const responseSchema = contract === "audit" ? auditSchema : contract === "english" ? englishSchema : schema;
     let response: Response;
@@ -145,6 +147,7 @@ export function createOpenRouterProvider(key: string, model: string, transport: 
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: selected, messages: messages(payload, system), stream: false,
+          ...(maxTokens ? { max_tokens: maxTokens } : {}),
           provider: { require_parameters: true, data_collection: "deny", zdr: true, sort: "price",
             max_price: { ...maxPrice, request: 0 } },
           ...(auto ? { plugins: [autoRouter], reasoning: { effort: "low", exclude: true } } : {}),

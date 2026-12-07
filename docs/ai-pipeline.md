@@ -44,4 +44,6 @@ O prompt `openrouter-v12` recebe orientações de redação e fatos confirmados 
 
 Em 7 de dezembro de 2026, o build em Node.js 24 usou esses dois modelos com uma vaga e uma base fictícias. A experiência de uso pontual do AWS CloudWatch foi auditada, reabriu a partir da proposta persistida e entrou no PDF e no Word após aceite. A segunda conta e o visitante tiveram acesso às observações recusado no teste com Supabase local.
 
+Os modelos premium usam limites de 6 mil tokens de saída para geração em português, 10 mil para inglês com tradução e 3 mil para auditoria. O OpenRouter usa o limite de saída para estimar o custo antes de aceitar a chamada. No preview, o envio sem limite retornou HTTP 402 mesmo com crédito disponível. [Limites de custo do OpenRouter](https://openrouter.ai/blog/tutorials/llm-cost-per-customer/)
+
 O PDF, o Word e a revisão usam a hierarquia de seções e listas dos schemas v4 e v5. Os arquivos de versões anteriores mantêm a apresentação correspondente à proposta que os originou.

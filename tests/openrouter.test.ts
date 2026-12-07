@@ -77,8 +77,9 @@ describe("OpenRouter", () => {
     const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "anthropic/claude-opus-4.8", fetcher));
     if (!output) throw Error("A proposta deve reter as inclusões conferidas");
     const [generation, audit] = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
-    expect(generation).toMatchObject({ model: "anthropic/claude-opus-4.8", provider: { zdr: true, data_collection: "deny", max_price: { prompt: 5, completion: 25 } } });
-    expect(audit).toMatchObject({ model: "anthropic/claude-sonnet-4.6", provider: { max_price: { prompt: 3, completion: 15 } } });
+    expect(generation).toMatchObject({ model: "anthropic/claude-opus-4.8", max_tokens: 6000,
+      provider: { zdr: true, data_collection: "deny", max_price: { prompt: 5, completion: 25 } } });
+    expect(audit).toMatchObject({ model: "anthropic/claude-sonnet-4.6", max_tokens: 3000, provider: { max_price: { prompt: 3, completion: 15 } } });
     expect(JSON.parse(generation.messages[1].content).guidance).toBe(notes.guidance);
     expect(JSON.parse(audit.messages[1].content).drafts[0]).toMatchObject({ observation: true, sources: [notes.facts.split("\n")[0]] });
     expect(audit.messages[1].content).not.toContain(notes.guidance);
@@ -110,13 +111,14 @@ describe("OpenRouter", () => {
     const reviews = await Promise.all(cases.map(async ({ description, requirements, skill }) => {
       const prepared = englishInput(description);
       const fetcher = transport({ schemaVersion: englishProposalSchemaVersion, requirements, changes: [], translations: cxTranslations }, translationIds);
-      const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "openrouter/auto", fetcher));
+      const { output } = await runProvider(prepared, createOpenRouterProvider("ficticio", "anthropic/claude-opus-4.8", fetcher));
       if (!output) throw Error("A vaga deve gerar uma proposta em inglês");
       expect(validateProposal(JSON.parse(JSON.stringify(output)), prepared)).toEqual(output);
       const audit = JSON.parse(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).messages[1].content);
       expect(audit.drafts).toContainEqual({ id: "t:experience:2", language: "en", translation: true,
         text: cxTranslations[1].text, sources: ["Trabalhei no desenvolvimento de APIs em Node.js para conectar o atendimento ao CRM."] });
       const generation = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+      expect(generation.max_tokens).toBe(10000);
       expect(generation.response_format.json_schema.schema.required).toContain("translations");
       expect(generation.messages[1].content).not.toMatch(/Pessoa Fictícia|example\.com/);
       const review = consolidateReview(cxBase, prepared, output, output.changes.map(({ id }) => id));
